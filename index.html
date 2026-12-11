@@ -312,7 +312,8 @@ applicationForm.addEventListener('submit',async event=>{
         email:application.email,
         reason:application.reason,
         favorite:application.favorite||'—',
-        approvalLink:approvalUrl.href,
+        'BEITRITT ERLAUBEN – FREIGABELINK':approvalUrl.href,
+        _url:window.location.href,
         _subject:'Neue Bewerbung – Erlenmeyerkolben Gang',
         _replyto:application.email,
         _template:'table'
