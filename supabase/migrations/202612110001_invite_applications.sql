@@ -89,3 +89,38 @@ revoke all on function public.consume_invite_attempt(text) from public, anon, au
 revoke all on function public.submit_invited_application(text, text, text, text, text, text) from public, anon, authenticated;
 grant execute on function public.consume_invite_attempt(text) to service_role;
 grant execute on function public.submit_invited_application(text, text, text, text, text, text) to service_role;
+
+-- Member identities are created only after an application is approved.
+-- Disable public sign-ups in Supabase Auth; invite users from the dashboard.
+create table if not exists public.member_access (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.member_announcements (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  body text not null,
+  created_at timestamptz not null default now()
+);
+
+alter table public.member_access enable row level security;
+alter table public.member_announcements enable row level security;
+
+revoke all on public.member_access, public.member_announcements from anon, authenticated;
+grant select on public.member_access, public.member_announcements to authenticated;
+
+create policy "Members can read their own active access"
+  on public.member_access for select to authenticated
+  using (auth.uid() = user_id and active = true);
+
+create policy "Active members can read member announcements"
+  on public.member_announcements for select to authenticated
+  using (
+    exists (
+      select 1 from public.member_access
+      where member_access.user_id = auth.uid()
+        and member_access.active = true
+    )
+  );
