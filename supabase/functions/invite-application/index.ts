@@ -48,40 +48,30 @@ function escapeHtml(value: string): string {
 async function sendApplicationNotification(application: {
   fullName: string; alias: string; email: string; reason: string; favorite: string;
 }): Promise<boolean> {
-  const apiKey = Deno.env.get("RESEND_API_KEY");
-  const from = Deno.env.get("RESEND_FROM_EMAIL");
-  if (!apiKey || !from) {
-    console.error("Application stored; email notification is not configured (missing RESEND_API_KEY or RESEND_FROM_EMAIL).");
+  const scriptUrl = Deno.env.get("APPS_SCRIPT_URL");
+  const scriptSecret = Deno.env.get("APPS_SCRIPT_SECRET");
+  if (!scriptUrl || !scriptSecret || !/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(scriptUrl)) {
+    console.error("Application stored; Google Apps Script notification is not configured.");
     return false;
   }
 
-  const fullName = escapeHtml(application.fullName);
-  const alias = escapeHtml(application.alias || "—");
-  const email = escapeHtml(application.email);
-  const reason = escapeHtml(application.reason).replace(/\n/g, "<br>");
-  const favorite = escapeHtml(application.favorite || "—");
-
   try {
-    const response = await fetch("https://api.resend.com/emails", {
+    const response = await fetch(scriptUrl, {
       method: "POST",
-      headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        from,
-        to: ["kiel_malte@gmx.de"],
-        reply_to: application.email,
-        subject: "Neue Bewerbung – Erlenmeyerkolben Gang",
-        html: `<h2>Neue Mitgliedschaftsbewerbung</h2><p><strong>Name:</strong> ${fullName}</p><p><strong>Gang-Alias:</strong> ${alias}</p><p><strong>E-Mail:</strong> ${email}</p><p><strong>Lieblings-Erlenmeyerkolben:</strong> ${favorite}</p><p><strong>Begründung:</strong><br>${reason}</p>`,
-        text: `Neue Mitgliedschaftsbewerbung\nName: ${application.fullName}\nGang-Alias: ${application.alias || "—"}\nE-Mail: ${application.email}\nLieblings-Erlenmeyerkolben: ${application.favorite || "—"}\nBegründung:\n${application.reason}`,
-      }),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ secret: scriptSecret, ...application }),
+      redirect: "follow",
     });
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error("Resend rejected application notification:", response.status, errorText.slice(0, 500));
+    const responseText = await response.text();
+    let result: { success?: boolean } = {};
+    try { result = JSON.parse(responseText); } catch { /* non-JSON response */ }
+    if (!response.ok || result.success !== true) {
+      console.error("Google Apps Script rejected notification:", response.status, responseText.slice(0, 300));
       return false;
     }
     return true;
   } catch (error) {
-    console.error("Application notification request failed:", error instanceof Error ? error.message : "unknown error");
+    console.error("Google Apps Script notification request failed:", error instanceof Error ? error.message : "unknown error");
     return false;
   }
 }
