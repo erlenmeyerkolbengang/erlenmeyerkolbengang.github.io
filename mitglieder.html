@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080808">
+<meta name="robots" content="noindex,nofollow">
+<title>Mitgliederbereich — Erlenmeyerkolben Gang</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600&family=Playfair+Display:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#080808;--fg:#f5f5f3;--muted:#a1a1a1;--line:#343434;--mono:'DM Mono',monospace;--sans:'DM Sans',Arial,sans-serif;--serif:'Playfair Display',Georgia,serif}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:var(--bg);color:var(--fg);font-family:var(--sans);display:flex;flex-direction:column}
+a{color:inherit;text-decoration:none}.wrap{width:min(920px,calc(100% - 48px));margin:0 auto}
+header{border-bottom:1px solid var(--line);padding:24px 0}.head{display:flex;justify-content:space-between;align-items:center;gap:20px}.brand{font:13px var(--mono);letter-spacing:.08em}.back{font:11px var(--mono);color:var(--muted)}
+main{flex:1;padding:clamp(72px,12vh,130px) 0}.eyebrow{font:11px var(--mono);letter-spacing:.14em;color:var(--muted);text-transform:uppercase}.eyebrow:before{content:'';display:inline-block;width:22px;height:1px;background:var(--muted);vertical-align:middle;margin:0 12px 3px 0}
+h1{font:clamp(42px,8vw,82px) var(--serif);font-weight:400;line-height:1.04;letter-spacing:-.04em;margin:24px 0 18px}.intro{max-width:570px;color:var(--muted);line-height:1.7;margin-bottom:48px}
+.panel{max-width:620px;border-top:1px solid var(--line);padding-top:26px}.panel h2{font:26px var(--serif);font-weight:400;margin:0 0 12px}.panel p{color:var(--muted);line-height:1.65}
+label{display:block;font:11px var(--mono);letter-spacing:.1em;text-transform:uppercase;margin:26px 0 10px}
+input{width:100%;padding:16px 0;background:transparent;border:0;border-bottom:1px solid #777;color:var(--fg);font:16px var(--sans);border-radius:0;outline:none}input:focus{border-color:var(--fg)}
+button{margin-top:22px;background:var(--fg);color:var(--bg);border:1px solid var(--fg);padding:15px 20px;font:11px var(--mono);letter-spacing:.08em;text-transform:uppercase;cursor:pointer}button:disabled{opacity:.5;cursor:wait}
+.status{min-height:28px;margin-top:18px;font-size:14px;line-height:1.5;color:var(--muted)}.announcements{display:grid;gap:18px;margin-top:28px}.announcement{border-top:1px solid var(--line);padding-top:18px}.announcement h3{font:23px var(--serif);font-weight:400;margin:0 0 10px}.announcement p{white-space:pre-wrap;line-height:1.7;color:#c3c3c3}
+footer{border-top:1px solid var(--line);padding:22px 0;color:var(--muted);font:10px var(--mono);letter-spacing:.08em}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><div class="wrap head"><a class="brand" href="./">ERLENMEYERKOLBEN GANG</a><a class="back" href="./">← ZURÜCK ZUR WEBSITE</a></div></header>
+<main><div class="wrap">
+<div class="eyebrow">Interner Bereich / Nur für Mitglieder</div>
+<h1>Das private<br>Register.</h1>
+<p class="intro">Dieser Bereich ist ausschließlich für bestätigte Mitglieder bestimmt. Melde dich mit der E-Mail-Adresse an, die für deinen Mitgliederzugang freigeschaltet wurde.</p>
+<section class="panel" id="loginPanel">
+<h2>Mitgliederzugang</h2>
+<p>Du erhältst einen einmaligen Anmeldelink per E-Mail. Ein Einladungscode allein gewährt keinen dauerhaften Zugriff.</p>
+<form id="loginForm">
+<label for="memberEmail">E-Mail-Adresse</label>
+<input id="memberEmail" type="email" required maxlength="254" autocomplete="email" placeholder="name@beispiel.de">
+<button id="loginButton" type="submit">Anmeldelink senden ↗</button>
+</form>
+<div class="status" id="loginStatus" role="status" aria-live="polite"></div>
+</section>
+<section class="panel" id="memberPanel" hidden>
+<div class="eyebrow">Zugang bestätigt</div>
+<h2>Willkommen in der Gang.</h2>
+<p id="memberIdentity"></p>
+<div class="announcements" id="announcements"></div>
+<button id="logoutButton" type="button">Abmelden</button>
+<div class="status" id="memberStatus" role="status" aria-live="polite"></div>
+</section>
+</div></main>
+<footer><div class="wrap">ERLENMEYERKOLBEN GANG / INTERN / EST. 2026</div></footer>
+<script type="module">
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+const CONFIG={supabaseUrl:'',supabasePublishableKey:''};
+const loginPanel=document.getElementById('loginPanel');
+const memberPanel=document.getElementById('memberPanel');
+const loginForm=document.getElementById('loginForm');
+const loginStatus=document.getElementById('loginStatus');
+const memberStatus=document.getElementById('memberStatus');
+const loginButton=document.getElementById('loginButton');
+let supabase=null;
+function showLogin(message=''){memberPanel.hidden=true;loginPanel.hidden=false;loginStatus.textContent=message;}
+function showMember(){loginPanel.hidden=true;memberPanel.hidden=false;}
+if(!CONFIG.supabaseUrl||!CONFIG.supabasePublishableKey){
+  showLogin('Der Mitgliederbereich ist noch nicht mit dem Authentifizierungsprojekt verbunden.');
+}else{
+  supabase=createClient(CONFIG.supabaseUrl,CONFIG.supabasePublishableKey);
+  async function renderSession(){
+    const {data:{session}}=await supabase.auth.getSession();
+    if(!session){showLogin();return;}
+    const {data:access,error}=await supabase.from('member_access').select('user_id').eq('user_id',session.user.id).maybeSingle();
+    if(error||!access){await supabase.auth.signOut();showLogin('Für diese E-Mail-Adresse ist noch kein aktiver Mitgliederzugang freigeschaltet.');return;}
+    showMember();
+    document.getElementById('memberIdentity').textContent='Angemeldet als '+session.user.email;
+    const list=document.getElementById('announcements');
+    list.replaceChildren();
+    const {data:items,error:itemsError}=await supabase.from('member_announcements').select('id,title,body,created_at').order('created_at',{ascending:false});
+    if(itemsError){memberStatus.textContent='Interne Inhalte konnten nicht geladen werden.';return;}
+    if(!items?.length){memberStatus.textContent='Noch keine internen Mitteilungen vorhanden.';return;}
+    for(const item of items){
+      const article=document.createElement('article');article.className='announcement';
+      const title=document.createElement('h3');title.textContent=item.title;
+      const body=document.createElement('p');body.textContent=item.body;
+      article.append(title,body);list.append(article);
+    }
+    memberStatus.textContent='';
+  }
+  loginForm.addEventListener('submit',async event=>{
+    event.preventDefault();loginButton.disabled=true;loginStatus.textContent='Anmeldelink wird angefordert …';
+    const email=document.getElementById('memberEmail').value.trim();
+    const {error}=await supabase.auth.signInWithOtp({email,options:{shouldCreateUser:false,emailRedirectTo:window.location.href}});
+    loginStatus.textContent=error?'Der Anmeldelink konnte nicht gesendet werden. Prüfe die Adresse oder versuche es später erneut.':'Wenn diese Adresse als Mitglied registriert ist, wurde ein Anmeldelink versendet.';
+    loginButton.disabled=false;
+  });
+  document.getElementById('logoutButton').addEventListener('click',async()=>{await supabase.auth.signOut();showLogin('Du wurdest abgemeldet.');});
+  supabase.auth.onAuthStateChange((_event)=>{setTimeout(renderSession,0);});
+  renderSession();
+}
+</script>
+</body>
+</html>
