@@ -167,7 +167,7 @@ button:disabled,input:disabled,textarea:disabled{cursor:not-allowed;opacity:.55}
 <footer class="footer"><div class="wrap"><div class="footer-top"><div><div class="footer-brand">Erlenmeyer-<br>kolben Gang.</div><p class="mono">Est. 2026 · Julian &amp; Malte</p><p class="muted">Eine Form. Eine Gang. Mehrere Kolben.</p></div><nav class="footer-nav"><a href="#home">Startseite</a><a href="#day">Kolben-Tag</a><a href="#knowledge">Kolbenwissen</a><a href="#membership">Mitgliedschaft</a><a href="#monthly">Kolben des Monats</a><a href="#hall">Hall of Fame</a><a href="#mission">Mission</a><a href="#constitution">Verfassung</a><a href="#records">Laborakten</a><a href="#motto">Motto</a><a href="#extras">Geheimnis</a><a href="#faq">FAQ</a><a href="mitglieder.html">Mitgliederbereich</a></nav></div><div class="footer-bottom"><span>ERLENMEYERKOLBEN GANG / EST. 2026</span><span>28. JUNI 2027</span></div></div></footer>
 <div class="modal" id="secretModal" role="dialog" aria-modal="true" aria-labelledby="secretTitle"><div class="modal-inner"><div class="mono">A SECRET RECORD / EKG-001</div><h2 id="secretTitle">Du hast den Kolben-Code gefunden.</h2><p>Die Gang erkennt gute Beobachter. Nicht alles, was wichtig ist, steht auf dem Etikett.</p><p class="mono">Eine Form. Eine Gang. Mehrere Kolben.</p><button class="modal-close" id="modalClose">Zurück ins Archiv</button></div></div>
 <script>
-const CONFIG={inviteApiUrl:'https://rixpmastnpzybmeyuahl.supabase.co/functions/v1/invite-application',countdownTarget:'2027-06-28T00:00:00+02:00',membersCount:null};
+const CONFIG={inviteApiUrl:'https://rixpmastnpzybmeyuahl.supabase.co/functions/v1/invite-application',supabasePublishableKey:'sb_publishable__t8kuODJIhxL0FwfOEUCmQ_M6ZPnjLF',countdownTarget:'2027-06-28T00:00:00+02:00',membersCount:null};
 const targetDate=new Date(CONFIG.countdownTarget);
 function updateCountdown(){const countdown=document.getElementById('countdown'),dayEnd=document.getElementById('dayEnd');if(!countdown||!dayEnd)return;const diff=targetDate.getTime()-Date.now();if(diff<=0){countdown.style.display='none';dayEnd.style.display='block';return;}const d=Math.floor(diff/86400000),h=Math.floor(diff%86400000/3600000),m=Math.floor(diff%3600000/60000),s=Math.floor(diff%60000/1000);document.getElementById('days').textContent=String(d).padStart(3,'0');document.getElementById('hours').textContent=String(h).padStart(2,'0');document.getElementById('minutes').textContent=String(m).padStart(2,'0');document.getElementById('seconds').textContent=String(s).padStart(2,'0');}
 updateCountdown();setInterval(updateCountdown,1000);
@@ -199,7 +199,7 @@ const status=document.getElementById('formStatus'),submit=document.getElementByI
 let inviteSessionToken=null;
 async function inviteRequest(payload){
   if(!CONFIG.inviteApiUrl)throw new Error('Der Einladungsdienst ist noch nicht eingerichtet. Bitte versuche es später erneut.');
-  const response=await fetch(CONFIG.inviteApiUrl,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),cache:'no-store'});
+  const response=await fetch(CONFIG.inviteApiUrl,{method:'POST',headers:{'Content-Type':'application/json','apikey':CONFIG.supabasePublishableKey},body:JSON.stringify(payload),cache:'no-store'});
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(data.error||'Die Anfrage konnte nicht verarbeitet werden.');
   return data;
