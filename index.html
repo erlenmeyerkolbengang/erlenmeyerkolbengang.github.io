@@ -319,7 +319,7 @@ applicationForm.addEventListener('submit',async event=>{
         cache:'no-store'
       });
       const mailData=await mailResponse.json().catch(()=>null);
-      notificationSent=mailResponse.ok && mailData?.success===true;
+      notificationSent=mailResponse.ok && (mailData?.success===true || mailData?.success==='true');
       notificationMessage=typeof mailData?.message==='string'?mailData.message:'';
       if(!notificationSent)console.error('FormSubmit hat die Benachrichtigung nicht bestätigt:',mailResponse.status,mailData);
     }catch(mailError){
