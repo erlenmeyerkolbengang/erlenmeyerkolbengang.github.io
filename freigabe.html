@@ -30,28 +30,20 @@ footer{border-top:1px solid var(--line);padding:22px 0;color:#777;font:10px var(
 <h1>Beitritt erlauben?</h1>
 <p>Mit dieser Freigabe wird die Bewerbung angenommen. Im nächsten Schritt wird der digitale Mitgliedsausweis über FormSubmit an die angegebene E-Mail-Adresse versendet.</p>
 <button id="prepareButton" type="button">Beitritt erlauben</button>
-<form id="sendCardForm" method="POST" action="https://formsubmit.co/kiel_malte@gmx.de" hidden>
-  <input type="hidden" name="_subject" value="Dein Mitgliedsausweis – Erlenmeyerkolben Gang">
-  <input type="hidden" name="_autoresponse" id="cardMessage">
-  <input type="hidden" name="_next" id="returnUrl">
-  <input type="hidden" name="name" id="cardName">
-  <label class="recipient-label" for="cardEmail">Ausweis wird gesendet an</label>\n  <input type="email" name="email" id="cardEmail" readonly required>
-  <input type="hidden" name="Mitgliedsnummer" id="cardNumber">
-  <input type="hidden" name="Aufgenommen am" id="cardDate">
-  <button id="sendButton" type="submit">Ausweis-E-Mail über FormSubmit senden</button>
-</form>
+
 <div class="status" id="status" role="status" aria-live="polite">Der Freigabelink wird geprüft …</div>
 </section></main>
 <footer><div class="wrap">ERLENMEYERKOLBEN GANG / INTERN / EST. 2026</div></footer>
 <script>
 const API='https://rixpmastnpzybmeyuahl.supabase.co/functions/v1/invite-application';
 const KEY='sb_publishable__t8kuODJIhxL0FwfOEUCmQ_M6ZPnjLF';
+const FORM_ENDPOINT='https://formsubmit.co/ajax/kiel_malte@gmx.de';
 const params=new URLSearchParams(location.search);
 let approvalToken=params.get('token')||'';
-const finish=params.get('finish')==='1';
 const button=document.getElementById('prepareButton');
-const form=document.getElementById('sendCardForm');
 const status=document.getElementById('status');
+let approvedMember=null;
+let cardEmailSent=false;
 
 async function api(payload){
   const response=await fetch(API,{
@@ -70,73 +62,98 @@ function germanDate(value){
 }
 function cleanText(value){return String(value||'').replace(/[\r\n]+/g,' ').trim();}
 
-async function finishApproval(){
-  if(!/^[a-f0-9]{64}$/.test(approvalToken)){
-    status.textContent='Der Freigabelink fehlt oder ist ungültig.';
-    return;
-  }
-  button.disabled=true;
-  button.hidden=true;
-  form.hidden=true;
-  status.textContent='FormSubmit hat den Versandvorgang abgeschlossen. Die Mitgliedschaft wird jetzt freigegeben …';
+async function sendCard(member){
+  const email=cleanText(member.email);
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new Error('Die E-Mail-Adresse des Mitglieds ist ungültig.');
+  const date=germanDate(member.approvedAt);
+  const name=cleanText(member.fullName);
+  const alias=cleanText(member.alias)||'—';
+  const number=cleanText(member.memberNumber);
+  const cardText=
+    'ERLENMEYERKOLBEN GANG\n'+
+    'MITGLIEDSAUSWEIS\n\n'+
+    'Name: '+name+'\n'+
+    'Gang-Alias: '+alias+'\n'+
+    'Mitgliedsnummer: '+number+'\n'+
+    'Aufgenommen am: '+date+'\n\n'+
+    'Eine Form. Eine Gang. Mehrere Kolben.';
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),20000);
+  let response;
   try{
-    const result=await api({action:'finalizeApproval',approvalToken});
-    approvalToken='';
-    history.replaceState(null,'',location.pathname);
-    status.textContent='Mitgliedschaft freigegeben. Der Mitgliedsausweis wurde über FormSubmit zum Versand an die hinterlegte E-Mail-Adresse übermittelt. Mitgliedsnummer: '+result.memberNumber;
+    response=await fetch(FORM_ENDPOINT,{
+      method:'POST',
+      headers:{'Content-Type':'application/json','Accept':'application/json'},
+      body:JSON.stringify({
+        name:name,
+        email:email,
+        _cc:email,
+        _replyto:email,
+        _subject:'Dein Mitgliedsausweis – Erlenmeyerkolben Gang',
+        _template:'table',
+        _url:location.href,
+        Mitgliedsausweis:cardText
+      }),
+      cache:'no-store',
+      signal:controller.signal
+    });
   }catch(error){
-    status.textContent=(error.message||'Die Freigabe konnte nicht gespeichert werden.')+' Der Freigabelink bleibt möglicherweise verwendbar. Bitte lade die Seite erneut oder versuche es erneut.';
-    button.hidden=false;
-    button.disabled=false;
+    if(error.name==='AbortError')throw new Error('FormSubmit hat nach 20 Sekunden nicht geantwortet. Bitte versuche es erneut.');
+    throw new Error('FormSubmit konnte nicht erreicht werden. Prüfe deine Internetverbindung und versuche es erneut.');
+  }finally{
+    clearTimeout(timeout);
   }
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok||!(result.success===true||result.success==='true')){
+    throw new Error(result.message||'FormSubmit hat den Versand abgelehnt. Prüfe, ob kiel_malte@gmx.de bei FormSubmit aktiviert ist.');
+  }
+  return result;
 }
 
-if(finish){
-  finishApproval();
-}else if(!/^[a-f0-9]{64}$/.test(approvalToken)){
-  button.disabled=true;
-  status.textContent='Der Freigabelink fehlt oder ist ungültig.';
-}else{
-  status.textContent='Der Link ist vorhanden. Mit dem Button startest du die Freigabe.';
+async function completeApproval(){
+  status.textContent='E-Mail wurde angenommen. Die Mitgliedschaft wird jetzt gespeichert …';
+  const result=await api({action:'finalizeApproval',approvalToken});
+  approvalToken='';
+  history.replaceState(null,'',location.pathname);
+  button.hidden=true;
+  status.textContent='Mitgliedschaft freigegeben. Der Mitgliedsausweis wurde über FormSubmit an das Mitglied und als Kopie an das Kolbengremium versendet. Mitgliedsnummer: '+result.memberNumber;
 }
 
 button.addEventListener('click',async()=>{
-  if(!approvalToken||finish)return;
+  if(!/^[a-f0-9]{64}$/.test(approvalToken)){
+    status.textContent='Der Freigabelink fehlt oder ist ungültig.';
+    button.disabled=true;
+    return;
+  }
   button.disabled=true;
-  button.textContent='Bewerbung wird geprüft …';
-  status.textContent='';
   try{
-    const result=await api({action:'prepareApproval',approvalToken});
-    const member=result.member;
-    const date=germanDate(member.approvedAt);
-    const name=cleanText(member.fullName);
-    const alias=cleanText(member.alias)||'—';
-    const number=cleanText(member.memberNumber);
-    const email=cleanText(member.email);
-    if(!name||!number||!email)throw new Error('Die Mitgliedsdaten sind unvollständig.');
-    document.getElementById('cardName').value=name;
-    document.getElementById('cardEmail').value=email;
-    document.getElementById('cardNumber').value=number;
-    document.getElementById('cardDate').value=date;
-    document.getElementById('cardMessage').value=
-      'Willkommen in der Erlenmeyerkolben Gang, '+name+'!\n\n'+
-      'Dein Beitritt wurde bestätigt. Hier ist dein digitaler Mitgliedsausweis:\n\n'+
-      'ERLENMEYERKOLBEN GANG\nMITGLIEDSAUSWEIS\n'+
-      'Name: '+name+'\nGang-Alias: '+alias+'\nMitgliedsnummer: '+number+'\nAufgenommen am: '+date+'\n\n'+
-      'Eine Form. Eine Gang. Mehrere Kolben.';
-    const returnUrl=new URL('freigabe.html',location.href);
-    returnUrl.searchParams.set('token',approvalToken);
-    returnUrl.searchParams.set('finish','1');
-    document.getElementById('returnUrl').value=returnUrl.href;
-    form.hidden=false;
-    button.hidden=true;
-    status.textContent='Bewerbung geprüft. Klicke jetzt auf „Ausweis-E-Mail über FormSubmit senden“. FormSubmit kann gegebenenfalls eine Sicherheitsprüfung anzeigen. Erst nach der Rückkehr wird die Mitgliedschaft endgültig freigegeben.';
+    if(!approvedMember){
+      button.textContent='Bewerbung wird geprüft …';
+      status.textContent='Die Bewerbungsdaten werden sicher abgerufen …';
+      const result=await api({action:'prepareApproval',approvalToken});
+      approvedMember=result.member;
+      if(!approvedMember||!approvedMember.email||!approvedMember.memberNumber)throw new Error('Die Mitgliedsdaten sind unvollständig.');
+    }
+    if(!cardEmailSent){
+      button.textContent='Mitgliedsausweis wird gesendet …';
+      status.textContent='FormSubmit erhält gerade den Mitgliedsausweis. Das kann einige Sekunden dauern …';
+      await sendCard(approvedMember);
+      cardEmailSent=true;
+    }
+    button.textContent='Mitgliedschaft wird gespeichert …';
+    await completeApproval();
   }catch(error){
-    status.textContent=error.message||'Die Bewerbung konnte nicht geprüft werden.';
+    status.textContent=(error.message||'Der Vorgang ist fehlgeschlagen.')+' Du kannst es über denselben Button erneut versuchen.';
+    button.textContent=cardEmailSent?'Freigabe erneut speichern':'Ausweis erneut senden';
     button.disabled=false;
-    button.textContent='Erneut prüfen';
   }
 });
+if(!/^[a-f0-9]{64}$/.test(approvalToken)){
+  button.disabled=true;
+  status.textContent='Der Freigabelink fehlt oder ist ungültig.';
+}else{
+  status.textContent='Der Freigabelink ist bereit. Mit dem Button kannst du die Bewerbung freigeben und den Mitgliedsausweis versenden.';
+}
 </script>
 </body>
 </html>
