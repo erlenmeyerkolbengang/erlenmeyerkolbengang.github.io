@@ -34,6 +34,8 @@ footer{border-top:1px solid var(--line);padding:22px 0;color:#777;font:10px var(
 <div class="status" id="status" role="status" aria-live="polite">Der Freigabelink wird geprüft …</div>
 </section></main>
 <footer><div class="wrap">ERLENMEYERKOLBEN GANG / INTERN / EST. 2026</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
 const API='https://rixpmastnpzybmeyuahl.supabase.co/functions/v1/invite-application';
 const KEY='sb_publishable__t8kuODJIhxL0FwfOEUCmQ_M6ZPnjLF';
@@ -62,61 +64,96 @@ function germanDate(value){
 }
 function cleanText(value){return String(value||'').replace(/[\r\n]+/g,' ').trim();}
 
+async function createMemberCardPdf(member){
+  if(!window.jspdf?.jsPDF)throw new Error('Der PDF-Generator konnte nicht geladen werden. Bitte lade die Seite neu.');
+  if(!window.QRCode)throw new Error('Der QR-Code-Generator konnte nicht geladen werden. Bitte lade die Seite neu.');
+  const {jsPDF}=window.jspdf;
+  const pdf=new jsPDF({orientation:'landscape',unit:'mm',format:[85.6,54]});
+  const name=cleanText(member.fullName)||'Mitglied';
+  const alias=cleanText(member.alias)||'—';
+  const number=cleanText(member.memberNumber);
+  const date=germanDate(member.approvedAt);
+  const verifyUrl='https://erlenmeyerkolbengang.github.io/mitglieder.html';
+  const qrHost=document.createElement('div');
+  qrHost.style.cssText='position:fixed;left:-1000px;top:-1000px;width:180px;height:180px';
+  document.body.appendChild(qrHost);
+  try{
+    new QRCode(qrHost,{text:verifyUrl+'?member='+encodeURIComponent(number),width:180,height:180,colorDark:'#111111',colorLight:'#ffffff',correctLevel:QRCode.CorrectLevel.M});
+    await new Promise(resolve=>setTimeout(resolve,150));
+    const qrCanvas=qrHost.querySelector('canvas');
+    const qrImage=qrCanvas?qrCanvas.toDataURL('image/png'):qrHost.querySelector('img')?.src;
+    pdf.setFillColor(9,9,9);pdf.rect(0,0,85.6,54,'F');
+    pdf.setDrawColor(103,103,103);pdf.setLineWidth(.25);pdf.roundedRect(2.2,2.2,81.2,49.6,1.2,1.2,'S');
+    pdf.setTextColor(235,235,232);pdf.setFont('helvetica','bold');pdf.setFontSize(7.2);pdf.text('ERLENMEYERKOLBEN GANG',6,9);
+    pdf.setDrawColor(120,120,120);pdf.line(6,12,79.6,12);
+    pdf.setTextColor(190,190,190);pdf.setFont('helvetica','normal');pdf.setFontSize(5.2);pdf.text('OFFIZIELLER MITGLIEDSAUSWEIS',6,17);
+    pdf.setTextColor(250,250,247);pdf.setFont('helvetica','bold');pdf.setFontSize(12.5);
+    const displayName=pdf.splitTextToSize(name,49);
+    pdf.text(displayName.slice(0,2),6,25);
+    pdf.setTextColor(178,178,178);pdf.setFont('helvetica','normal');pdf.setFontSize(6);
+    pdf.text('GANG-ALIAS',6,34);
+    pdf.setTextColor(240,240,238);pdf.setFont('helvetica','bold');pdf.setFontSize(7.2);
+    pdf.text(pdf.splitTextToSize(alias,46).slice(0,1),6,38);
+    pdf.setTextColor(165,165,165);pdf.setFont('helvetica','normal');pdf.setFontSize(5);
+    pdf.text('MITGLIEDSNUMMER',6,44);
+    pdf.setTextColor(240,240,238);pdf.setFont('helvetica','bold');pdf.setFontSize(6.2);
+    pdf.text(number,6,48);
+    pdf.setTextColor(165,165,165);pdf.setFont('helvetica','normal');pdf.setFontSize(4.5);
+    pdf.text('AUFGENOMMEN AM '+date,79.5,48,{align:'right'});
+    if(qrImage)pdf.addImage(qrImage,'PNG',62,17,16,16);
+    pdf.setTextColor(175,175,175);pdf.setFont('helvetica','normal');pdf.setFontSize(4.2);
+    pdf.text('MITGLIEDSSTATUS / AKTIV',70,36,{align:'center'});
+    pdf.setTextColor(125,125,125);pdf.setFontSize(3.8);
+    pdf.text('EINE FORM. EINE GANG. MEHRERE KOLBEN.',42.8,51,{align:'center'});
+    return pdf.output('blob');
+  }finally{qrHost.remove();}
+}
+
 async function sendCard(member){
   const email=cleanText(member.email);
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new Error('Die E-Mail-Adresse des Mitglieds ist ungültig.');
-  const date=germanDate(member.approvedAt);
   const name=cleanText(member.fullName);
   const alias=cleanText(member.alias)||'—';
   const number=cleanText(member.memberNumber);
-  const cardText=
-    'ERLENMEYERKOLBEN GANG\n'+
-    'MITGLIEDSAUSWEIS\n\n'+
-    'Name: '+name+'\n'+
-    'Gang-Alias: '+alias+'\n'+
-    'Mitgliedsnummer: '+number+'\n'+
-    'Aufgenommen am: '+date+'\n\n'+
-    'Eine Form. Eine Gang. Mehrere Kolben.';
+  const pdfBlob=await createMemberCardPdf(member);
+  const form=new FormData();
+  form.append('name',name);
+  form.append('email',email);
+  form.append('_cc',email);
+  form.append('_replyto',email);
+  form.append('_subject','Dein digitaler Mitgliedsausweis – Erlenmeyerkolben Gang');
+  form.append('_template','table');
+  form.append('_url',location.href);
+  form.append('message','Dein Mitgliedsantrag wurde angenommen. Deinen persönlichen Mitgliedsausweis findest du als PDF im Anhang. Mitgliedsnummer: '+number);
+  form.append('attachment',pdfBlob,'Erlenmeyerkolben-Gang-Mitgliedsausweis-'+number+'.pdf');
   const controller=new AbortController();
   const timeout=setTimeout(()=>controller.abort(),60000);
   let response;
   try{
     response=await fetch(FORM_ENDPOINT,{
       method:'POST',
-      headers:{'Content-Type':'application/json','Accept':'application/json'},
-      body:JSON.stringify({
-        name:name,
-        email:email,
-        _cc:email,
-        _replyto:email,
-        _subject:'Dein Mitgliedsausweis – Erlenmeyerkolben Gang',
-        _template:'table',
-        _url:location.href,
-        Mitgliedsausweis:cardText
-      }),
+      headers:{'Accept':'application/json'},
+      body:form,
       cache:'no-store',
       signal:controller.signal
     });
   }catch(error){
     if(error.name==='AbortError')throw new Error('FormSubmit hat innerhalb von 60 Sekunden nicht geantwortet. Es wurde keine Freigabe abgeschlossen. Bitte versuche es erneut.');
     throw new Error('FormSubmit konnte nicht erreicht werden. Prüfe deine Internetverbindung und versuche es erneut.');
-  }finally{
-    clearTimeout(timeout);
-  }
+  }finally{clearTimeout(timeout);}
   const result=await response.json().catch(()=>({}));
   if(!response.ok||!(result.success===true||result.success==='true')){
-    throw new Error(result.message||'FormSubmit hat den Versand abgelehnt. Prüfe, ob kiel_malte@gmx.de bei FormSubmit aktiviert ist.');
+    throw new Error(result.message||'FormSubmit hat den PDF-Versand abgelehnt. Bitte versuche es erneut.');
   }
   return result;
 }
-
 async function completeApproval(){
   status.textContent='E-Mail wurde angenommen. Die Mitgliedschaft wird jetzt gespeichert …';
   const result=await api({action:'finalizeApproval',approvalToken});
   approvalToken='';
   history.replaceState(null,'',location.pathname);
   button.hidden=true;
-  status.textContent='Mitgliedschaft freigegeben. Der Mitgliedsausweis wurde über FormSubmit an den Bewerber weitergeleitet; das Kolbengremium erhält eine Kopie. Mitgliedsnummer: '+result.memberNumber;
+  status.textContent='Mitgliedschaft freigegeben. Der PDF-Mitgliedsausweis wurde an das Kolbengremium gesendet; der Bewerber erhielt eine Kopie. Mitgliedsnummer: '+result.memberNumber;
 }
 
 button.addEventListener('click',async()=>{
@@ -136,7 +173,7 @@ button.addEventListener('click',async()=>{
     }
     if(!cardEmailSent){
       button.textContent='Mitgliedsausweis wird gesendet …';
-      status.textContent='Der Mitgliedsausweis wird über FormSubmit an den Bewerber weitergeleitet. Das Kolbengremium erhält gleichzeitig eine Kopie. FormSubmit kann dafür bis zu 60 Sekunden benötigen …';
+      status.textContent='Der PDF-Mitgliedsausweis wird über FormSubmit an das Kolbengremium gesendet; der Bewerber erhält eine Kopie. Der Versand kann bis zu 60 Sekunden benötigen …';
       await sendCard(approvedMember);
       cardEmailSent=true;
     }
