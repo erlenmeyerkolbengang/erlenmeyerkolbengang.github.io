@@ -20,7 +20,7 @@ p{color:#b5b5b5;line-height:1.75;max-width:560px}
 button{margin-top:22px;background:var(--fg);color:var(--bg);border:1px solid var(--fg);padding:15px 20px;font:11px var(--mono);letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
 button:disabled{opacity:.5;cursor:wait}.status{min-height:28px;margin-top:20px;color:#b5b5b5;font-size:14px;line-height:1.6}
 footer{border-top:1px solid var(--line);padding:22px 0;color:#777;font:10px var(--mono);letter-spacing:.08em}
-#sendCardForm{margin-top:12px}#sendCardForm[hidden]{display:none}
+#sendCardForm{margin-top:12px}#sendCardForm[hidden]{display:none}#cardEmail{display:block;width:100%;margin-top:8px;padding:12px;background:#080808;border:1px solid #555;color:#f5f5f3;font:14px var(--sans)}.recipient-label{display:block;margin-top:18px;color:#aaa;font:10px var(--mono);letter-spacing:.1em;text-transform:uppercase}
 </style>
 </head>
 <body>
@@ -35,7 +35,7 @@ footer{border-top:1px solid var(--line);padding:22px 0;color:#777;font:10px var(
   <input type="hidden" name="_autoresponse" id="cardMessage">
   <input type="hidden" name="_next" id="returnUrl">
   <input type="hidden" name="name" id="cardName">
-  <input type="hidden" name="email" id="cardEmail">
+  <label class="recipient-label" for="cardEmail">Ausweis wird gesendet an</label>\n  <input type="email" name="email" id="cardEmail" readonly required>
   <input type="hidden" name="Mitgliedsnummer" id="cardNumber">
   <input type="hidden" name="Aufgenommen am" id="cardDate">
   <button id="sendButton" type="submit">Ausweis-E-Mail über FormSubmit senden</button>
