@@ -116,7 +116,7 @@ async function completeApproval(){
   approvalToken='';
   history.replaceState(null,'',location.pathname);
   button.hidden=true;
-  status.textContent='Mitgliedschaft freigegeben. Der Mitgliedsausweis wurde über FormSubmit an das Mitglied und als Kopie an das Kolbengremium versendet. Mitgliedsnummer: '+result.memberNumber;
+  status.textContent='Mitgliedschaft freigegeben. Der Mitgliedsausweis wurde über FormSubmit an den Bewerber weitergeleitet; das Kolbengremium erhält eine Kopie. Mitgliedsnummer: '+result.memberNumber;
 }
 
 button.addEventListener('click',async()=>{
@@ -136,7 +136,7 @@ button.addEventListener('click',async()=>{
     }
     if(!cardEmailSent){
       button.textContent='Mitgliedsausweis wird gesendet …';
-      status.textContent='Der Mitgliedsausweis wird an das Kolbengremium gesendet und der Bewerber erhält eine Kopie. FormSubmit kann dafür bis zu 60 Sekunden benötigen …';
+      status.textContent='Der Mitgliedsausweis wird über FormSubmit an den Bewerber weitergeleitet. Das Kolbengremium erhält gleichzeitig eine Kopie. FormSubmit kann dafür bis zu 60 Sekunden benötigen …';
       await sendCard(approvedMember);
       cardEmailSent=true;
     }
