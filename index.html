@@ -159,7 +159,7 @@ button:disabled,input:disabled,textarea:disabled{cursor:not-allowed;opacity:.55}
 
 
 <section class="section" id="constitution"><div class="wrap"><div class="section-head reveal"><div><div class="eyebrow">Das offizielle Dokument</div><h2>Die Kolben-<br>Verfassung.</h2></div><p>Sieben Regeln. Eine Form. Unverhandelbare Prinzipien der Gang.</p></div><div class="constitution reveal"><div class="rule-item"><span class="number">§ 01</span><p>Ein Erlenmeyerkolben ist niemals einfach nur ein Erlenmeyerkolben.</p></div><div class="rule-item"><span class="number">§ 02</span><p>Die Gang steht zusammen – auch wenn das Experiment scheitert.</p></div><div class="rule-item"><span class="number">§ 03</span><p>Wissenschaftliche Diskussionen sind erwünscht.</p></div><div class="rule-item"><span class="number">§ 04</span><p>Respektlosigkeit gegenüber dem Kolben wird nicht toleriert.</p></div><div class="rule-item"><span class="number">§ 05</span><p>Der Kolben des Monats genießt besondere Anerkennung.</p></div><div class="rule-item"><span class="number">§ 06</span><p>Der Erlenmeyerkolben-Tag ist ein besonderer Tag.</p></div><div class="rule-item"><span class="number">§ 07</span><p>Der gemeinsame Moment nach dem Abschluss ist heilig – wir stoßen stilecht aus Erlenmeyerkolben an, sofern sie ausdrücklich lebensmittelecht, sauber und ausschließlich für Getränke vorgesehen sind.</p></div></div></div></section>
-<section class="section section-dark" id="hall"><div class="wrap"><div class="section-head reveal"><div><div class="eyebrow">Die Gründungsmitglieder</div><h2>Hall of Fame.</h2></div><p>Oktober 2026. Der Anfang einer traditionsreichen Geschichte.</p></div><div class="founders reveal"><div class="founder"><div class="mono">Co-founder / 01</div><div class="founder-name">Julian</div><div class="founder-role">Mitgründer</div><p class="founder-desc">Gründungsmitglied der Erlenmeyerkolben Gang.</p></div><div class="founder"><div class="mono">Co-founder / 02</div><div class="founder-name">Malte</div><div class="founder-role">Mitgründer</div><p class="founder-desc">Gründungsmitglied der Erlenmeyerkolben Gang.</p></div></div><div class="members-count"><div class="members-number" id="memberCount">—</div><div class="members-label">Bestätigte Mitglieder<br><small>Die Zahl wird erst nach Einrichtung der Datenquelle angezeigt.</small></div></div></div></section>
+<section class="section section-dark" id="hall"><div class="wrap"><div class="section-head reveal"><div><div class="eyebrow">Die Gründungsmitglieder</div><h2>Hall of Fame.</h2></div><p>Oktober 2026. Der Anfang einer traditionsreichen Geschichte.</p></div><div class="founders reveal"><div class="founder"><div class="mono">Co-founder / 01</div><div class="founder-name">Julian</div><div class="founder-role">Mitgründer</div><p class="founder-desc">Gründungsmitglied der Erlenmeyerkolben Gang.</p></div><div class="founder"><div class="mono">Co-founder / 02</div><div class="founder-name">Malte</div><div class="founder-role">Mitgründer</div><p class="founder-desc">Gründungsmitglied der Erlenmeyerkolben Gang.</p></div></div><div class="members-count"><div class="members-number" id="memberCount" aria-live="polite">—</div><div class="members-label">Mitglieder der Gang<br><small id="memberCountStatus">Aktuelle Zahl der bestätigten Mitglieder.</small></div></div></div></section>
 <section class="section" id="records"><div class="wrap"><div class="section-head reveal"><div><div class="eyebrow">Das historische Register</div><h2>Laborakten.</h2></div><p>Die Geschichte wird nicht geschrieben, um vergessen zu werden. Sie wird archiviert, damit sie Bestand hat.</p></div><div class="timeline reveal"><article class="timeline-item"><div class="timeline-date">OKTOBER 2026</div><h3>Gründung der Erlenmeyerkolben Gang</h3><p>Julian und Malte gründen die Gemeinschaft und legen den Grundstein für ihre gemeinsame Tradition.</p></article><article class="timeline-item"><div class="timeline-date">28. JUNI 2027</div><h3>Der Erlenmeyerkolben-Tag</h3><p>Der für den 28. Juni 2027 festgelegte Erlenmeyerkolben-Tag steht bevor. Ein gemeinsames Datum für die Gemeinschaft.</p></article><article class="timeline-item"><div class="timeline-date">ZUKUNFT</div><h3>Weitere Akten folgen</h3><p>Erinnerungen, Ereignisse und Meilensteine werden ergänzt, sobald sie tatsächlich stattfinden.</p></article></div></div></section>
 <section class="section section-dark" id="motto"><div class="wrap reveal"><div class="section-head"><div><div class="eyebrow">Aus dem kolbigen Gedankengut</div><h2>Ein Motto für den Moment.</h2></div><p>Manchmal braucht es keine Erklärung. Nur ein gutes Motto.</p></div><div class="motto-box"><div class="motto-text" id="mottoText">Die Oberfläche mag ruhig sein. Im Kolben sieht es anders aus.</div><button class="button motto-button" id="newMotto">Neues Motto <span class="arrow">↻</span></button></div></div></section>
 <section class="section" id="extras"><div class="wrap reveal"><div class="section-head"><div><div class="eyebrow">Nicht alles ist offensichtlich</div><h2>Ein kleines Geheimnis.</h2></div><p>Manche Dinge entdeckt man nicht beim ersten Besuch.</p></div><p class="muted">Ein Hinweis: Auf dieser Seite gibt es einen Ort, an dem sich die Gang auf besondere Weise zu erkennen gibt.</p><button id="secretTrigger" class="button" type="button">Eine ungewöhnliche Beobachtung</button></div></section>
@@ -172,6 +172,30 @@ const CONFIG={inviteApiUrl:'https://rixpmastnpzybmeyuahl.supabase.co/functions/v
 const targetDate=new Date(CONFIG.countdownTarget);
 function updateCountdown(){const countdown=document.getElementById('countdown'),dayEnd=document.getElementById('dayEnd');if(!countdown||!dayEnd)return;const diff=targetDate.getTime()-Date.now();if(diff<=0){countdown.style.display='none';dayEnd.style.display='block';return;}const d=Math.floor(diff/86400000),h=Math.floor(diff%86400000/3600000),m=Math.floor(diff%3600000/60000),s=Math.floor(diff%60000/1000);document.getElementById('days').textContent=String(d).padStart(3,'0');document.getElementById('hours').textContent=String(h).padStart(2,'0');document.getElementById('minutes').textContent=String(m).padStart(2,'0');document.getElementById('seconds').textContent=String(s).padStart(2,'0');}
 updateCountdown();setInterval(updateCountdown,1000);
+async function loadMemberCount(){
+  const number=document.getElementById('memberCount');
+  const status=document.getElementById('memberCountStatus');
+  if(!number||!status)return;
+  try{
+    const response=await fetch('https://rixpmastnpzybmeyuahl.supabase.co/rest/v1/rpc/get_public_member_count',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','apikey':CONFIG.supabasePublishableKey},
+      body:'{}',
+      cache:'no-store'
+    });
+    if(!response.ok)throw new Error('Counter request failed');
+    const count=await response.json();
+    if(!Number.isSafeInteger(count)||count<0)throw new Error('Invalid counter response');
+    number.textContent=count.toLocaleString('de-DE');
+    status.textContent='Automatisch aktualisiert.';
+  }catch(error){
+    number.textContent='—';
+    status.textContent='Mitgliederzahl momentan nicht verfügbar.';
+    console.error('Mitgliederzähler konnte nicht geladen werden:',error);
+  }
+}
+loadMemberCount();
+window.setInterval(loadMemberCount,60000);
 // Nur der angeklickte Punkt der oberen Navigation wird unterstrichen.
 document.querySelectorAll('.top-navigation a').forEach(link=>{
   link.addEventListener('click',()=>{
@@ -255,7 +279,7 @@ applicationForm.addEventListener('submit',async event=>{
   status.textContent='';
   const value=id=>document.getElementById(id).value.trim();
   try{
-    await inviteRequest({
+    const result=await inviteRequest({
       action:'submit',
       token:inviteSessionToken,
       fullName:value('fullName'),
@@ -266,7 +290,9 @@ applicationForm.addEventListener('submit',async event=>{
     });
     inviteSessionToken=null;
     applicationForm.reset();
-    status.textContent='Dein Antrag wurde erfolgreich übermittelt. Vielen Dank!';
+    status.textContent=result.emailSent
+      ? 'Dein Antrag wurde erfolgreich übermittelt. Das Hohe Kolbengremium wurde per E-Mail benachrichtigt. Vielen Dank!'
+      : 'Dein Antrag wurde gespeichert. Die E-Mail-Benachrichtigung an das Gremium ist noch nicht eingerichtet.';
     submit.textContent='Erfolgreich übermittelt';
   }catch(error){
     status.textContent=error.message||'Dein Antrag konnte nicht übermittelt werden.';
