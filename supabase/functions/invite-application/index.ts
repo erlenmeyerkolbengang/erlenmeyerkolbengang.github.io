@@ -61,6 +61,7 @@ async function sendApplicationNotification(application: {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ secret: scriptSecret, ...application }),
       redirect: "follow",
+      signal: AbortSignal.timeout(12000),
     });
     const responseText = await response.text();
     let result: { success?: boolean } = {};
