@@ -28,7 +28,9 @@ Die öffentliche GitHub-Pages-Seite bleibt statisch. Einladungscode-Prüfung und
 5. Geheimnisse setzen. `RATE_LIMIT_SALT` muss ein eigener zufälliger Wert sein:
 
    ```sh
-   supabase secrets set INVITE_CODE_SHA256=<SHA256-HASH> RATE_LIMIT_SALT="$(openssl rand -hex 32)" SUPABASE_SERVICE_ROLE_KEY=<SERVICE-ROLE-KEY>
+   supabase secrets set INVITE_CODE_SHA256=<SHA256-HASH>
+   # Optional: eigener Salt für die IP-Hashbildung
+   supabase secrets set RATE_LIMIT_SALT="$(openssl rand -hex 32)"
    ```
 
    Den Service-Role-Key niemals in `index.html`, GitHub Actions-Logs oder andere öffentliche Dateien schreiben.
@@ -49,7 +51,9 @@ Die öffentliche GitHub-Pages-Seite bleibt statisch. Einladungscode-Prüfung und
 
 - Der Einladungscode wird ausschließlich serverseitig geprüft.
 - Der alte, im früheren Frontend veröffentlichte Einladungscode ist nicht mehr gültig.
-- Pro IP-Hash sind maximal 8 Prüfversuche je 15-Minuten-Fenster erlaubt.
+- Pro Client-IP-Hash sind maximal 8 Prüfversuche je 15-Minuten-Fenster erlaubt. Die Funktion bevorzugt `cf-connecting-ip`, verwendet ersatzweise `x-real-ip` und lehnt Anfragen ohne zuordenbare IP ab. `RATE_LIMIT_SALT` ist optional; ohne eigenen Salt wird der serverseitige Service-Role-Key zur Hashbildung verwendet.
+- Abgelaufene Einladungs-Tokens und alte Rate-Limit-Einträge werden automatisch bereinigt.
+- Das Einladungsformular verwendet auch ohne JavaScript keine GET-Übermittlung, damit der Code nicht in der URL landet.
 - Nach erfolgreicher Prüfung wird ein zufälliges Token mit 15 Minuten Gültigkeit ausgestellt.
 - Das Token wird beim Absenden serverseitig einmalig verbraucht. Ein erneutes Absenden mit demselben Token wird abgewiesen.
 - Bewerbungen liegen in `gang_applications`. Die Tabellen haben aktivierte Row Level Security und keine Policies für Browser-Nutzer. Nur die Edge Function mit Service-Role-Key kann schreiben.
