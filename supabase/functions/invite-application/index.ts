@@ -50,7 +50,13 @@ async function sendMemberCard(member: {
 }): Promise<boolean> {
   const scriptUrl = Deno.env.get("APPS_SCRIPT_URL");
   const scriptSecret = Deno.env.get("APPS_SCRIPT_SECRET");
-  if (!scriptUrl || !scriptSecret || !/^https:\\/\\/script\\.google\\.com\\/macros\\/s\\/[A-Za-z0-9_-]+\\/exec$/.test(scriptUrl)) {
+  let validScriptUrl = false;
+  try {
+    const parsed = new URL(scriptUrl || "");
+    validScriptUrl = parsed.protocol === "https:" && parsed.hostname === "script.google.com" &&
+      /^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(parsed.pathname);
+  } catch { /* invalid URL */ }
+  if (!scriptUrl || !scriptSecret || !validScriptUrl) {
     console.error("Member approved; Google Apps Script card delivery is not configured.");
     return false;
   }
