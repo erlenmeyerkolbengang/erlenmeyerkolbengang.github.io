@@ -1,14 +1,13 @@
 /**
- * Erlenmeyerkolben Gang – sichere Mail-Benachrichtigung
+ * Erlenmeyerkolben Gang – Versand des digitalen Mitgliedsausweises
  *
- * Einrichtung:
- * 1. Apps Script als Web-App bereitstellen (Ausführen als: Ich; Zugriff: Jeder).
- * 2. In Projekteinstellungen > Script Properties die Eigenschaft
- *    GANG_MAIL_SECRET mit einem eigenen langen Zufallswert (mind. 32 Zeichen) anlegen.
- * 3. Dieselbe Zeichenfolge in Supabase als Edge-Function-Secret
- *    APPS_SCRIPT_SECRET hinterlegen.
+ * Bereitstellung:
+ * - Als Web-App ausführen: Ich
+ * - Zugriff: Jeder
+ * - Script Property GANG_MAIL_SECRET muss exakt APPS_SCRIPT_SECRET
+ *   in Supabase entsprechen.
  *
- * Der geheime Wert darf niemals in Website-Code oder GitHub eingetragen werden.
+ * Niemals den geheimen Wert in diese Datei oder in GitHub schreiben.
  */
 
 function doPost(e) {
@@ -26,45 +25,72 @@ function doPost(e) {
       return jsonResponse({ success: false, error: "Nicht autorisiert." });
     }
 
+    if (payload.action !== "sendMemberCard") {
+      return jsonResponse({ success: false, error: "Unbekannte Aktion." });
+    }
+
     const fullName = clean(payload.fullName, 120);
     const alias = clean(payload.alias, 80);
     const email = clean(payload.email, 254);
-    const reason = clean(payload.reason, 3000);
-    const favorite = clean(payload.favorite, 200);
+    const memberNumber = clean(payload.memberNumber, 40);
+    const approvedAt = clean(payload.approvedAt, 80);
 
-    if (!fullName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || reason.length < 10) {
-      return jsonResponse({ success: false, error: "Ungültige Bewerbungsdaten." });
+    if (!fullName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+        !/^EKG-2026-[A-F0-9]{8}$/.test(memberNumber)) {
+      return jsonResponse({ success: false, error: "Ungültige Mitgliedsdaten." });
     }
 
+    const dateText = approvedAt ? Utilities.formatDate(new Date(approvedAt), Session.getScriptTimeZone(), "dd.MM.yyyy") : Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "dd.MM.yyyy");
+    const safeName = escapeHtml(fullName);
+    const safeAlias = escapeHtml(alias || "Mitglied");
+    const safeNumber = escapeHtml(memberNumber);
+
     const plainBody =
-      "Neue Mitgliedschaftsbewerbung – Erlenmeyerkolben Gang\n\n" +
+      "Willkommen in der Erlenmeyerkolben Gang, " + fullName + "!\n\n" +
+      "Dein Beitritt wurde bestätigt. Dein digitaler Mitgliedsausweis:\n\n" +
+      "ERLENMEYERKOLBEN GANG\n" +
+      "MITGLIEDSAUSWEIS\n" +
       "Name: " + fullName + "\n" +
       "Gang-Alias: " + (alias || "—") + "\n" +
-      "E-Mail: " + email + "\n" +
-      "Lieblings-Erlenmeyerkolben: " + (favorite || "—") + "\n\n" +
-      "Begründung:\n" + reason;
+      "Mitgliedsnummer: " + memberNumber + "\n" +
+      "Aufgenommen am: " + dateText + "\n\n" +
+      "Eine Form. Eine Gang. Mehrere Kolben.";
 
     const htmlBody =
-      "<h2>Neue Mitgliedschaftsbewerbung</h2>" +
-      "<p><strong>Name:</strong> " + escapeHtml(fullName) + "</p>" +
-      "<p><strong>Gang-Alias:</strong> " + escapeHtml(alias || "—") + "</p>" +
-      "<p><strong>E-Mail:</strong> " + escapeHtml(email) + "</p>" +
-      "<p><strong>Lieblings-Erlenmeyerkolben:</strong> " + escapeHtml(favorite || "—") + "</p>" +
-      "<p><strong>Begründung:</strong><br>" + escapeHtml(reason).replace(/\n/g, "<br>") + "</p>";
+      '<div style="margin:0;padding:32px 12px;background:#080808;font-family:Arial,sans-serif;color:#f5f5f3">' +
+        '<div style="max-width:560px;margin:0 auto">' +
+          '<div style="font-size:11px;letter-spacing:3px;color:#999;margin:0 0 16px">ERLENMEYERKOLBEN GANG / EST. 2026</div>' +
+          '<div style="border:1px solid #666;background:#111;padding:30px">' +
+            '<div style="font-size:10px;letter-spacing:3px;color:#999">OFFIZIELLES MITGLIEDSDOKUMENT</div>' +
+            '<div style="font-family:Georgia,serif;font-size:34px;line-height:1.1;margin:18px 0 8px">Mitgliedsausweis</div>' +
+            '<div style="height:1px;background:#444;margin:22px 0"></div>' +
+            '<div style="font-size:10px;letter-spacing:2px;color:#999">NAME</div>' +
+            '<div style="font-family:Georgia,serif;font-size:25px;margin:5px 0 18px">' + safeName + '</div>' +
+            '<div style="font-size:10px;letter-spacing:2px;color:#999">GANG-ALIAS</div>' +
+            '<div style="font-size:16px;margin:5px 0 18px">' + safeAlias + '</div>' +
+            '<div style="display:flex;gap:24px;flex-wrap:wrap;border-top:1px solid #444;padding-top:18px">' +
+              '<div><div style="font-size:10px;letter-spacing:2px;color:#999">MITGLIEDSNUMMER</div><div style="font-family:monospace;font-size:16px;margin-top:6px">' + safeNumber + '</div></div>' +
+              '<div><div style="font-size:10px;letter-spacing:2px;color:#999">AUFGENOMMEN AM</div><div style="font-size:16px;margin-top:6px">' + dateText + '</div></div>' +
+            '</div>' +
+            '<div style="height:1px;background:#444;margin:22px 0 16px"></div>' +
+            '<div style="font-family:Georgia,serif;font-size:17px;color:#ddd">Eine Form. Eine Gang. Mehrere Kolben.</div>' +
+          '</div>' +
+          '<div style="font-size:11px;line-height:1.6;color:#777;margin-top:16px">Dieser digitale Ausweis bestätigt die Aufnahme in die Erlenmeyerkolben Gang.</div>' +
+        '</div>' +
+      '</div>';
 
     MailApp.sendEmail({
-      to: "kiel_malte@gmx.de",
-      subject: "Neue Bewerbung – Erlenmeyerkolben Gang",
+      to: email,
+      subject: "Dein Mitgliedsausweis – Erlenmeyerkolben Gang",
       body: plainBody,
       htmlBody: htmlBody,
-      replyTo: email,
       name: "Erlenmeyerkolben Gang"
     });
 
     return jsonResponse({ success: true });
   } catch (error) {
-    console.error("Mail notification failed:", error && error.message ? error.message : "unknown error");
-    return jsonResponse({ success: false, error: "E-Mail konnte nicht versendet werden." });
+    console.error("Member card email failed:", error && error.message ? error.message : "unknown error");
+    return jsonResponse({ success: false, error: "Mitgliedsausweis konnte nicht versendet werden." });
   }
 }
 
@@ -86,7 +112,6 @@ function constantTimeEquals(a, b) {
 }
 
 function jsonResponse(data) {
-  return ContentService
-    .createTextOutput(JSON.stringify(data))
+  return ContentService.createTextOutput(JSON.stringify(data))
     .setMimeType(ContentService.MimeType.JSON);
 }
