@@ -155,7 +155,7 @@ button:disabled,input:disabled,textarea:disabled{cursor:not-allowed;opacity:.55}
 <div class="form-bottom"><button class="button form-button" type="submit" id="unlockRegistration">Freischalten</button></div>
 <p class="invite-hint" id="inviteHint">Die Registrierung ist nur für eingeladene Freunde der Erlenmeyerkolben Gang möglich. Frag ein Mitglied nach dem aktuellen Code.</p>
 <p class="invite-feedback" id="inviteFeedback" role="status" aria-live="polite"></p>
-</form><form id="applicationForm" class="form-fields application-form" hidden method="post"><div class="field"><label for="fullName">Vollständiger Name *</label><input id="fullName" name="fullName" required maxlength="120" autocomplete="name" placeholder="Dein Name"></div><div class="field"><label for="alias">Gang-Alias</label><input id="alias" name="alias" maxlength="80" placeholder="Optional"></div><div class="field"><label for="email">E-Mail-Adresse *</label><input id="email" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="name@beispiel.de"></div><div class="field"><label for="reason">Warum möchtest du beitreten? *</label><textarea id="reason" name="reason" required minlength="10" maxlength="3000" placeholder="Deine Begründung …"></textarea></div><div class="field"><label for="favorite">Lieblings-Erlenmeyerkolben</label><input id="favorite" name="favorite" maxlength="200" placeholder="Optional"></div><div class="form-bottom"><button class="button form-button" type="submit" id="submitButton">Beitritt beantragen</button></div><div class="form-status" id="formStatus" role="status" aria-live="polite"></div></form></div></div></section>
+</form><form id="applicationForm" class="form-fields application-form" hidden method="post"><div class="field"><label for="fullName">Vollständiger Name *</label><input id="fullName" name="fullName" required maxlength="120" autocomplete="name" placeholder="Dein Name"></div><div class="field"><label for="alias">Gang-Alias</label><input id="alias" name="alias" maxlength="80" placeholder="Optional"></div><div class="field"><label for="email">E-Mail-Adresse *</label><input id="email" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="name@beispiel.de"></div><div class="field"><label for="reason">Warum möchtest du beitreten? *</label><textarea id="reason" name="reason" required minlength="10" maxlength="3000" placeholder="Deine Begründung …"></textarea></div><div class="field"><label for="favorite">Lieblings-Erlenmeyerkolben</label><input id="favorite" name="favorite" maxlength="200" placeholder="Optional"></div><div class="field"><label class="consent"><input type="checkbox" id="applicationConsent" required><span>Ich bin damit einverstanden, dass meine Bewerbungsangaben zur Bearbeitung an FormSubmit und an das Hohe Kolbengremium übermittelt werden. Bitte keine sensiblen Daten eintragen.</span></label></div><div class="form-bottom"><button class="button form-button" type="submit" id="submitButton">Beitritt beantragen</button></div><div class="form-status" id="formStatus" role="status" aria-live="polite"></div></form></div></div></section>
 
 
 <section class="section" id="constitution"><div class="wrap"><div class="section-head reveal"><div><div class="eyebrow">Das offizielle Dokument</div><h2>Die Kolben-<br>Verfassung.</h2></div><p>Sieben Regeln. Eine Form. Unverhandelbare Prinzipien der Gang.</p></div><div class="constitution reveal"><div class="rule-item"><span class="number">§ 01</span><p>Ein Erlenmeyerkolben ist niemals einfach nur ein Erlenmeyerkolben.</p></div><div class="rule-item"><span class="number">§ 02</span><p>Die Gang steht zusammen – auch wenn das Experiment scheitert.</p></div><div class="rule-item"><span class="number">§ 03</span><p>Wissenschaftliche Diskussionen sind erwünscht.</p></div><div class="rule-item"><span class="number">§ 04</span><p>Respektlosigkeit gegenüber dem Kolben wird nicht toleriert.</p></div><div class="rule-item"><span class="number">§ 05</span><p>Der Kolben des Monats genießt besondere Anerkennung.</p></div><div class="rule-item"><span class="number">§ 06</span><p>Der Erlenmeyerkolben-Tag ist ein besonderer Tag.</p></div><div class="rule-item"><span class="number">§ 07</span><p>Der gemeinsame Moment nach dem Abschluss ist heilig – wir stoßen stilecht aus Erlenmeyerkolben an, sofern sie ausdrücklich lebensmittelecht, sauber und ausschließlich für Getränke vorgesehen sind.</p></div></div></div></section>
@@ -279,20 +279,56 @@ applicationForm.addEventListener('submit',async event=>{
   status.textContent='';
   const value=id=>document.getElementById(id).value.trim();
   try{
-    const result=await inviteRequest({
-      action:'submit',
-      token:inviteSessionToken,
+    const application={
       fullName:value('fullName'),
       alias:value('alias'),
       email:value('email'),
       reason:value('reason'),
       favorite:value('favorite')
+    };
+    const result=await inviteRequest({
+      action:'submit',
+      token:inviteSessionToken,
+      ...application
     });
     inviteSessionToken=null;
+    const mailForm=document.createElement('form');
+    mailForm.method='POST';
+    mailForm.action='https://formsubmit.co/kiel_malte@gmx.de';
+    mailForm.target='formsubmitNotificationFrame';
+    mailForm.hidden=true;
+    const mailFields={
+      _subject:'Neue Bewerbung – Erlenmeyerkolben Gang',
+      _template:'table',
+      _captcha:'true',
+      _honey:'',
+      fullName:application.fullName,
+      alias:application.alias||'—',
+      email:application.email,
+      reason:application.reason,
+      favorite:application.favorite||'—'
+    };
+    Object.entries(mailFields).forEach(([name,val])=>{
+      const input=document.createElement('input');
+      input.type='hidden';
+      input.name=name;
+      input.value=val;
+      mailForm.appendChild(input);
+    });
+    let notificationFrame=document.getElementById('formsubmitNotificationFrame');
+    if(!notificationFrame){
+      notificationFrame=document.createElement('iframe');
+      notificationFrame.name='formsubmitNotificationFrame';
+      notificationFrame.id='formsubmitNotificationFrame';
+      notificationFrame.title='FormSubmit E-Mail-Benachrichtigung';
+      notificationFrame.hidden=true;
+      document.body.appendChild(notificationFrame);
+    }
+    document.body.appendChild(mailForm);
+    HTMLFormElement.prototype.submit.call(mailForm);
+    window.setTimeout(()=>mailForm.remove(),10000);
     applicationForm.reset();
-    status.textContent=result.emailSent
-      ? 'Dein Antrag wurde erfolgreich übermittelt. Das Hohe Kolbengremium wurde per E-Mail benachrichtigt. Vielen Dank!'
-      : 'Dein Antrag wurde gespeichert. Die E-Mail-Benachrichtigung an das Gremium ist noch nicht eingerichtet.';
+    status.textContent='Dein Antrag wurde gespeichert und die E-Mail-Benachrichtigung an das Hohe Kolbengremium wurde an FormSubmit übergeben. Beim ersten Einsatz kann FormSubmit noch eine einmalige Aktivierung der Empfängeradresse verlangen.';
     submit.textContent='Erfolgreich übermittelt';
   }catch(error){
     status.textContent=error.message||'Dein Antrag konnte nicht übermittelt werden.';
