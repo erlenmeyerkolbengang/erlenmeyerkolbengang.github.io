@@ -78,7 +78,7 @@ async function sendCard(member){
     'Aufgenommen am: '+date+'\n\n'+
     'Eine Form. Eine Gang. Mehrere Kolben.';
   const controller=new AbortController();
-  const timeout=setTimeout(()=>controller.abort(),20000);
+  const timeout=setTimeout(()=>controller.abort(),60000);
   let response;
   try{
     response=await fetch(FORM_ENDPOINT,{
@@ -98,7 +98,7 @@ async function sendCard(member){
       signal:controller.signal
     });
   }catch(error){
-    if(error.name==='AbortError')throw new Error('FormSubmit hat nach 20 Sekunden nicht geantwortet. Bitte versuche es erneut.');
+    if(error.name==='AbortError')throw new Error('FormSubmit hat innerhalb von 60 Sekunden nicht geantwortet. Es wurde keine Freigabe abgeschlossen. Bitte versuche es erneut.');
     throw new Error('FormSubmit konnte nicht erreicht werden. Prüfe deine Internetverbindung und versuche es erneut.');
   }finally{
     clearTimeout(timeout);
@@ -136,7 +136,7 @@ button.addEventListener('click',async()=>{
     }
     if(!cardEmailSent){
       button.textContent='Mitgliedsausweis wird gesendet …';
-      status.textContent='FormSubmit erhält gerade den Mitgliedsausweis. Das kann einige Sekunden dauern …';
+      status.textContent='Der Mitgliedsausweis wird an das Kolbengremium gesendet und der Bewerber erhält eine Kopie. FormSubmit kann dafür bis zu 60 Sekunden benötigen …';
       await sendCard(approvedMember);
       cardEmailSent=true;
     }
