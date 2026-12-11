@@ -51,7 +51,7 @@ Die öffentliche GitHub-Pages-Seite bleibt statisch. Einladungscode-Prüfung und
 
 - Der Einladungscode wird ausschließlich serverseitig geprüft. Der Browser sendet den öffentlichen Supabase-Publishable-Key im `apikey`-Header; er ist kein Geheimnis und gewährt wegen der RLS-/GRANT-Konfiguration keinen Zugriff auf private Tabellen.
 - Der alte, im früheren Frontend veröffentlichte Einladungscode ist nicht mehr gültig.
-- Pro Client-IP-Hash sind maximal 8 Prüfversuche je 15-Minuten-Fenster erlaubt. Die Funktion bevorzugt `cf-connecting-ip`, verwendet ersatzweise `x-real-ip` und lehnt Anfragen ohne zuordenbare IP ab. `RATE_LIMIT_SALT` ist optional; ohne eigenen Salt wird der serverseitige Service-Role-Key zur Hashbildung verwendet.
+- Pro Client-IP-Hash sind maximal 8 Prüfversuche je 15-Minuten-Fenster erlaubt. Die Funktion bevorzugt `cf-connecting-ip`, verwendet ersatzweise `x-real-ip` und lehnt Anfragen ohne zuordenbare IP ab. `RATE_LIMIT_SALT` ist optional; ohne eigenen Salt wird der geheime Einladungscode-Hash als Salt verwendet.
 - Abgelaufene Einladungs-Tokens und alte Rate-Limit-Einträge werden automatisch bereinigt.
 - Das Einladungsformular verwendet auch ohne JavaScript keine GET-Übermittlung, damit der Code nicht in der URL landet.
 - Nach erfolgreicher Prüfung wird ein zufälliges Token mit 15 Minuten Gültigkeit ausgestellt.
