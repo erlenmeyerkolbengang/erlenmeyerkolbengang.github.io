@@ -1,29 +1,72 @@
 # Einladungssystem / Bewerbungen
 
-Die öffentliche GitHub-Pages-Seite bleibt statisch. Die Einladung und das Speichern von Bewerbungen laufen ausschließlich über die Supabase Edge Function `invite-application`.
+Die öffentliche GitHub-Pages-Seite bleibt statisch. Einladungscode-Prüfung und Bewerbungsspeicherung laufen ausschließlich über die Supabase Edge Function `invite-application`.
 
-## Vor dem Aktivieren
+## Einmalige Einrichtung
 
-1. Ein Supabase-Projekt anlegen.
-2. Die Migration `supabase/migrations/202612110001_invite_applications.sql` im Supabase SQL Editor ausführen.
-3. In Supabase unter Edge Functions die Funktion `invite-application` deployen.
-4. Folgende Edge-Function-Secrets setzen:
-   - `INVITE_CODE_SHA256`: SHA-256-Hash des NEUEN Einladungscodes (64 Hex-Zeichen). Den alten Code aus der Git-Historie nicht wiederverwenden.
-   - `RATE_LIMIT_SALT`: zufälliger geheimer Wert, mindestens 32 zufällige Bytes.
-   - `SUPABASE_URL` und `SUPABASE_SERVICE_ROLE_KEY`: die Supabase-Projektwerte. Den Service-Role-Key niemals in die Website oder ins Repository schreiben.
-5. Die Projekt-URL in `index.html` in `CONFIG.inviteApiUrl` als vollständige Function-URL eintragen:
+1. Ein Supabase-Projekt anlegen und den **Project Ref**, die Projekt-URL und den `service_role`-Key bereithalten.
+2. Supabase CLI installieren und anmelden.
+3. Im Repository-Ordner ausführen:
+
+   ```sh
+   supabase login
+   supabase link --project-ref <PROJECT-REF>
+   supabase db push
+   ```
+
+4. Einen neuen, zufälligen Einladungscode erzeugen. Den alten Code aus der öffentlichen Git-Historie **nicht** wiederverwenden. Beispiel für macOS/Linux:
+
+   ```sh
+   INVITE_CODE="$(openssl rand -hex 16)"
+   printf 'Neuer Einladungscode: %s\\n' "$INVITE_CODE"
+   printf 'SHA-256: '
+   printf '%s' "$INVITE_CODE" | shasum -a 256 | awk '{print $1}'
+   ```
+
+   Den Code sicher aufbewahren und nur an eingeladene Personen weitergeben. Den SHA-256-Wert als `INVITE_CODE_SHA256` speichern.
+
+5. Geheimnisse setzen. `RATE_LIMIT_SALT` muss ein eigener zufälliger Wert sein:
+
+   ```sh
+   supabase secrets set INVITE_CODE_SHA256=<SHA256-HASH> RATE_LIMIT_SALT="$(openssl rand -hex 32)" SUPABASE_SERVICE_ROLE_KEY=<SERVICE-ROLE-KEY>
+   ```
+
+   Den Service-Role-Key niemals in `index.html`, GitHub Actions-Logs oder andere öffentliche Dateien schreiben.
+
+6. Funktion bereitstellen:
+
+   ```sh
+   supabase functions deploy invite-application
+   ```
+
+7. Die Supabase Function URL in `index.html` in `CONFIG.inviteApiUrl` eintragen:
+
    `https://<PROJECT-REF>.supabase.co/functions/v1/invite-application`
-6. GitHub Pages neu bereitstellen und beide Abläufe testen: falscher Code, richtiger Code, gültige Bewerbung, wiederverwendeter Token und abgelaufener Token.
 
-## Verhalten
+8. GitHub Pages neu bereitstellen und alle Tests ausführen.
 
-- Der Einladungscode wird nur serverseitig geprüft.
+## Sicherheitsverhalten
+
+- Der Einladungscode wird ausschließlich serverseitig geprüft.
+- Der alte, im früheren Frontend veröffentlichte Einladungscode ist nicht mehr gültig.
 - Pro IP-Hash sind maximal 8 Prüfversuche je 15-Minuten-Fenster erlaubt.
-- Erfolgreiche Prüfung stellt ein zufälliges 15-Minuten-Token aus.
-- Das Token wird beim Absenden serverseitig einmalig verbraucht.
-- Bewerbungen liegen in einer Tabelle ohne öffentliche RLS-Policies. Nur die Edge Function mit Service-Role-Key kann schreiben/lesen.
-- E-Mail-Benachrichtigungen sind noch nicht aktiviert. Bewerbungen können im Supabase-Dashboard unter Table Editor → `gang_applications` eingesehen werden.
+- Nach erfolgreicher Prüfung wird ein zufälliges Token mit 15 Minuten Gültigkeit ausgestellt.
+- Das Token wird beim Absenden serverseitig einmalig verbraucht. Ein erneutes Absenden mit demselben Token wird abgewiesen.
+- Bewerbungen liegen in `gang_applications`. Die Tabellen haben aktivierte Row Level Security und keine Policies für Browser-Nutzer. Nur die Edge Function mit Service-Role-Key kann schreiben.
+- E-Mail-Benachrichtigungen sind noch nicht aktiviert. Bewerbungen können im Supabase-Dashboard unter **Table Editor → gang_applications** eingesehen werden.
 
-## Datenschutz / Betrieb
+## Vor dem Livebetrieb prüfen
 
-Die Tabelle enthält Name, E-Mail und Bewerbungsangaben. Zugriff im Supabase-Dashboard sollte auf die tatsächlich zuständigen Betreiber begrenzt werden. Löschfristen, Auskunfts-/Löschanfragen, Datenschutzhinweise und die Rolle von Supabase als Auftragsverarbeiter müssen vor dem Livebetrieb geklärt werden. Die technische Umsetzung ersetzt keine rechtliche Prüfung.
+- Function URL in `CONFIG.inviteApiUrl` gesetzt.
+- Supabase-Migration erfolgreich angewendet.
+- Secrets korrekt gesetzt.
+- Falscher Code wird abgewiesen.
+- Richtiger Code stellt Token aus.
+- Bewerbung mit gültigem Token wird gespeichert.
+- Token kann nicht ein zweites Mal verwendet werden.
+- Token läuft nach 15 Minuten ab.
+- Datenbanktabellen sind nicht öffentlich lesbar.
+
+## Datenschutz und rechtlicher Betrieb
+
+Die Tabelle enthält Name, E-Mail-Adresse und Bewerbungsangaben. Zugriff im Supabase-Dashboard muss auf die zuständigen Personen begrenzt werden. Vor dem Livebetrieb sind insbesondere Datenschutzhinweise, Rechtsgrundlage und Zweck der Verarbeitung, Löschfristen, Betroffenenrechte sowie Supabase-Auftragsverarbeitung zu klären. Die technische Umsetzung ersetzt keine rechtliche Prüfung.
