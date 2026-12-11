@@ -138,14 +138,16 @@ Deno.serve(async (req) => {
   if (body.action === "approve") {
     const approvalToken = clean(body.approvalToken, 128);
     if (!/^[a-f0-9]{64}$/.test(approvalToken)) return json({ error: "Ungültiger Freigabelink." }, 400);
-    const { data: member, error: approvalError } = await supabase.rpc("approve_gang_application", {
-      p_token_hash: await sha256(approvalToken),
+    const tokenHash = await sha256(approvalToken);
+    const { data: member, error: previewError } = await supabase.rpc("preview_gang_application_approval", {
+      p_token_hash: tokenHash,
     });
-    if (approvalError) {
-      console.error("Application approval failed:", approvalError.message);
-      return json({ error: "Die Bewerbung konnte nicht freigegeben werden." }, 500);
+    if (previewError) {
+      console.error("Application approval preview failed:", previewError.message);
+      return json({ error: "Die Bewerbung konnte nicht geprüft werden." }, 500);
     }
     if (!member || member.success !== true) return json({ error: member?.error || "Der Freigabelink ist ungültig oder wurde bereits verwendet." }, 403);
+
     const emailSent = await sendMemberCard({
       fullName: member.fullName,
       alias: member.alias || "",
@@ -153,7 +155,17 @@ Deno.serve(async (req) => {
       memberNumber: member.memberNumber,
       approvedAt: member.approvedAt,
     });
-    return json({ success: true, emailSent, memberNumber: member.memberNumber });
+    if (!emailSent) return json({ error: "Der Ausweis konnte nicht versendet werden. Die Bewerbung bleibt offen. Bitte prüfe die Mailkonfiguration und versuche es erneut." }, 502);
+
+    const { data: approved, error: approvalError } = await supabase.rpc("approve_gang_application", {
+      p_token_hash: tokenHash,
+    });
+    if (approvalError) {
+      console.error("Application approval finalization failed:", approvalError.message);
+      return json({ error: "Die Ausweis-E-Mail wurde versendet, aber die Freigabe konnte nicht abschließend gespeichert werden. Bitte prüfe den Mitgliederstatus." }, 500);
+    }
+    if (!approved || approved.success !== true) return json({ error: approved?.error || "Die Freigabe konnte nicht abgeschlossen werden." }, 409);
+    return json({ success: true, emailSent: true, memberNumber: approved.memberNumber });
   }
 
   if (body.action === "submit") {
