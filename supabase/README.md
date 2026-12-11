@@ -67,6 +67,19 @@ Die öffentliche GitHub-Pages-Seite bleibt statisch. Einladungscode-Prüfung und
 - Token läuft nach 15 Minuten ab.
 - Datenbanktabellen sind nicht öffentlich lesbar.
 
+
+## Mitgliederbereich
+
+Die Datei `mitglieder.html` ist öffentlich auslieferbar, enthält aber keine privaten Mitgliedsinhalte. Sie lädt interne Mitteilungen ausschließlich aus Supabase; Row Level Security lässt nur aktive Mitglieder lesen.
+
+1. In Supabase Auth **öffentliche Registrierungen deaktivieren**. Mitgliederkonten erst nach Prüfung einer Bewerbung im Supabase-Dashboard einladen/anlegen.
+2. Nach Anlage eines Auth-Benutzers dessen UUID in `member_access.user_id` mit `active = true` eintragen. Das kann im Table Editor erfolgen. Bei Austritt `active = false` setzen oder den Datensatz löschen.
+3. In `mitglieder.html` `CONFIG.supabaseUrl` und `CONFIG.supabasePublishableKey` eintragen. Der Publishable Key darf im Browser stehen; der Service-Role-Key niemals.
+4. Interne Inhalte ausschließlich in `member_announcements` speichern. Niemals vertrauliche Inhalte in HTML, JavaScript, GitHub-Dateien oder statische Assets legen: GitHub Pages liefert diese öffentlich aus.
+5. Supabase Auth → URL Configuration: die GitHub-Pages-Adresse des Mitgliederbereichs als erlaubte Redirect-URL hinzufügen.
+
+Der Einladungscode gibt nur die Möglichkeit, eine Bewerbung einzureichen. Er ist **kein** Login und schaltet nicht automatisch einen Mitgliederaccount frei. Die Freischaltung erfolgt nach Prüfung durch einen Administrator.
+
 ## Datenschutz und rechtlicher Betrieb
 
 Die Tabelle enthält Name, E-Mail-Adresse und Bewerbungsangaben. Zugriff im Supabase-Dashboard muss auf die zuständigen Personen begrenzt werden. Vor dem Livebetrieb sind insbesondere Datenschutzhinweise, Rechtsgrundlage und Zweck der Verarbeitung, Löschfristen, Betroffenenrechte sowie Supabase-Auftragsverarbeitung zu klären. Die technische Umsetzung ersetzt keine rechtliche Prüfung.
