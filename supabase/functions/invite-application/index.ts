@@ -1,0 +1,108 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "https://teck-mk.github.io",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Vary": "Origin",
+};
+
+function json(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
+  });
+}
+
+async function sha256(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function safeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+function clean(value: unknown, max: number): string {
+  return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return json({ error: "Methode nicht erlaubt." }, 405);
+  if (req.headers.get("origin") !== "https://teck-mk.github.io") return json({ error: "Ungueltige Herkunft." }, 403);
+
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const inviteCodeHash = (Deno.env.get("INVITE_CODE_SHA256") ?? "").toLowerCase();
+  if (!supabaseUrl || !serviceKey || !/^[a-f0-9]{64}$/.test(inviteCodeHash)) {
+    return json({ error: "Der Einladungsdienst ist noch nicht eingerichtet." }, 503);
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: "Ungueltige Anfrage." }, 400);
+  }
+
+  const supabase = createClient(supabaseUrl, serviceKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+
+  if (body.action === "verify") {
+    const code = clean(body.code, 100);
+    if (!code) return json({ error: "Bitte gib einen Einladungscode ein." }, 400);
+
+    const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+    const ipHash = await sha256(forwarded + ":" + (Deno.env.get("RATE_LIMIT_SALT") ?? serviceKey));
+    const { data: allowed, error: rateError } = await supabase.rpc("consume_invite_attempt", { p_ip_hash: ipHash });
+    if (rateError || allowed !== true) return json({ error: "Zu viele Versuche. Bitte warte 15 Minuten." }, 429);
+
+    const suppliedHash = await sha256(code);
+    if (!safeEqual(suppliedHash, inviteCodeHash)) {
+      return json({ error: "Der Code stimmt leider nicht. Frag ein Mitglied nach dem aktuellen Einladungscode." }, 403);
+    }
+
+    const tokenBytes = crypto.getRandomValues(new Uint8Array(32));
+    const token = [...tokenBytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+    const tokenHash = await sha256(token);
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+    const { error: insertError } = await supabase.from("invite_tokens").insert({
+      token_hash: tokenHash,
+      expires_at: expiresAt,
+    });
+    if (insertError) return json({ error: "Freischaltung momentan nicht moeglich." }, 500);
+    return json({ token, expiresAt });
+  }
+
+  if (body.action === "submit") {
+    const token = clean(body.token, 128);
+    const fullName = clean(body.fullName, 120);
+    const alias = clean(body.alias, 80);
+    const email = clean(body.email, 254);
+    const reason = clean(body.reason, 3000);
+    const favorite = clean(body.favorite, 200);
+
+    if (!/^[a-f0-9]{64}$/.test(token) || !fullName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || reason.length < 10) {
+      return json({ error: "Bitte pruefe deine Angaben." }, 400);
+    }
+
+    const { data: accepted, error: submitError } = await supabase.rpc("submit_invited_application", {
+      p_token_hash: await sha256(token),
+      p_full_name: fullName,
+      p_alias: alias,
+      p_email: email,
+      p_reason: reason,
+      p_favorite: favorite,
+    });
+    if (submitError) return json({ error: "Dein Antrag konnte nicht gespeichert werden." }, 500);
+    if (accepted !== true) return json({ error: "Deine Freischaltung ist abgelaufen oder wurde bereits verwendet. Bitte gib den Code erneut ein." }, 403);
+    return json({ success: true });
+  }
+
+  return json({ error: "Unbekannte Aktion." }, 400);
+});
