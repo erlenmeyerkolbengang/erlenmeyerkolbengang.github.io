@@ -4,7 +4,7 @@ Die öffentliche GitHub-Pages-Seite bleibt statisch. Einladungscode-Prüfung und
 
 ## Einmalige Einrichtung
 
-1. Ein Supabase-Projekt anlegen und den **Project Ref**, die Projekt-URL und den `service_role`-Key bereithalten.
+1. Ein Supabase-Projekt anlegen und den **Project Ref** sowie die Projekt-URL bereithalten. Die Edge Function verwendet den von Supabase bereitgestellten serverseitigen `SUPABASE_SERVICE_ROLE_KEY`-Umgebungswert; diesen niemals in GitHub oder im Browser hinterlegen.
 2. Supabase CLI installieren und anmelden.
 3. Im Repository-Ordner ausführen:
 
