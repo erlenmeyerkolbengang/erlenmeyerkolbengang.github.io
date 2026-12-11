@@ -286,50 +286,51 @@ applicationForm.addEventListener('submit',async event=>{
       reason:value('reason'),
       favorite:value('favorite')
     };
-    const result=await inviteRequest({
+    await inviteRequest({
       action:'submit',
       token:inviteSessionToken,
       ...application
     });
     inviteSessionToken=null;
-    const mailForm=document.createElement('form');
-    mailForm.method='POST';
-    mailForm.action='https://formsubmit.co/kiel_malte@gmx.de';
-    mailForm.target='formsubmitNotificationFrame';
-    mailForm.hidden=true;
-    const mailFields={
-      _subject:'Neue Bewerbung – Erlenmeyerkolben Gang',
-      _template:'table',
-      _captcha:'true',
-      _honey:'',
-      fullName:application.fullName,
-      alias:application.alias||'—',
-      email:application.email,
-      reason:application.reason,
-      favorite:application.favorite||'—'
-    };
-    Object.entries(mailFields).forEach(([name,val])=>{
-      const input=document.createElement('input');
-      input.type='hidden';
-      input.name=name;
-      input.value=val;
-      mailForm.appendChild(input);
-    });
-    let notificationFrame=document.getElementById('formsubmitNotificationFrame');
-    if(!notificationFrame){
-      notificationFrame=document.createElement('iframe');
-      notificationFrame.name='formsubmitNotificationFrame';
-      notificationFrame.id='formsubmitNotificationFrame';
-      notificationFrame.title='FormSubmit E-Mail-Benachrichtigung';
-      notificationFrame.hidden=true;
-      document.body.appendChild(notificationFrame);
+
+    // FormSubmit liefert bei der AJAX-Variante eine auswertbare JSON-Antwort.
+    // Ein HTTP-200 allein bedeutet ausdrücklich noch keinen erfolgreichen Versand.
+    let notificationSent=false;
+    let notificationMessage='';
+    try{
+      const mailResponse=await fetch('https://formsubmit.co/ajax/kiel_malte@gmx.de',{
+        method:'POST',
+        headers:{
+          'Content-Type':'application/json',
+          'Accept':'application/json'
+        },
+        body:JSON.stringify({
+          _subject:'Neue Bewerbung – Erlenmeyerkolben Gang',
+          _template:'table',
+          _captcha:'true',
+          _replyto:application.email,
+          _url:window.location.href,
+          fullName:application.fullName,
+          alias:application.alias||'—',
+          email:application.email,
+          reason:application.reason,
+          favorite:application.favorite||'—'
+        }),
+        cache:'no-store'
+      });
+      const mailData=await mailResponse.json().catch(()=>null);
+      notificationSent=mailResponse.ok && mailData?.success===true;
+      notificationMessage=typeof mailData?.message==='string'?mailData.message:'';
+      if(!notificationSent)console.error('FormSubmit hat die Benachrichtigung nicht bestätigt:',mailResponse.status,mailData);
+    }catch(mailError){
+      console.error('FormSubmit-Anfrage fehlgeschlagen:',mailError);
+      notificationMessage='Der E-Mail-Dienst war nicht erreichbar.';
     }
-    document.body.appendChild(mailForm);
-    HTMLFormElement.prototype.submit.call(mailForm);
-    window.setTimeout(()=>mailForm.remove(),10000);
     applicationForm.reset();
-    status.textContent='Dein Antrag wurde gespeichert und die E-Mail-Benachrichtigung an das Hohe Kolbengremium wurde an FormSubmit übergeben. Beim ersten Einsatz kann FormSubmit noch eine einmalige Aktivierung der Empfängeradresse verlangen.';
-    submit.textContent='Erfolgreich übermittelt';
+    status.textContent=notificationSent
+      ? 'Dein Antrag wurde gespeichert. FormSubmit hat die E-Mail-Benachrichtigung angenommen.'
+      : 'Dein Antrag wurde gespeichert, aber FormSubmit hat den E-Mail-Versand nicht bestätigt. Bitte prüfe den Spam-Ordner und ob die Empfängeradresse bei FormSubmit aktiviert wurde. Technische Rückmeldung: '+(notificationMessage||'keine eindeutige Bestätigung');
+    submit.textContent=notificationSent?'Erfolgreich übermittelt':'Antrag gespeichert – E-Mail offen';
   }catch(error){
     status.textContent=error.message||'Dein Antrag konnte nicht übermittelt werden.';
     if(/abgelaufen|bereits verwendet|Freischaltung/i.test(status.textContent)){
