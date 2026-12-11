@@ -1,4 +1,4 @@
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createSupabaseContext } from "npm:@supabase/server@1";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "https://teck-mk.github.io",
@@ -31,15 +31,14 @@ function clean(value: unknown, max: number): string {
 }
 
 function getClientIp(req: Request): string | null {
-  // Supabase's hosted gateway runs behind Cloudflare. Prefer its client-IP
-  // header; use the gateway-provided X-Real-IP only as a fallback.
+  // Prefer the Cloudflare client-IP header supplied by the hosted gateway.
   const cloudflareIp = req.headers.get("cf-connecting-ip")?.trim();
   if (cloudflareIp && cloudflareIp.length <= 64) return cloudflareIp;
 
+  // Fallback to the gateway's real-IP header; never trust a client-prepended X-Forwarded-For value.
   const realIp = req.headers.get("x-real-ip")?.trim();
   if (realIp && realIp.length <= 64) return realIp;
 
-  // Do not fall back to X-Forwarded-For: clients can prepend spoofed values.
   return null;
 }
 
@@ -48,13 +47,6 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Methode nicht erlaubt." }, 405);
   if (req.headers.get("origin") !== "https://teck-mk.github.io") {
     return json({ error: "Ungueltige Herkunft." }, 403);
-  }
-
-  const supabaseUrl = Deno.env.get("SUPABASE_URL");
-  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  const inviteCodeHash = (Deno.env.get("INVITE_CODE_SHA256") ?? "").toLowerCase();
-  if (!supabaseUrl || !serviceKey || !/^[a-f0-9]{64}$/.test(inviteCodeHash)) {
-    return json({ error: "Der Einladungsdienst ist noch nicht eingerichtet." }, 503);
   }
 
   let body: Record<string, unknown>;
@@ -69,9 +61,13 @@ Deno.serve(async (req) => {
     return json({ error: "Ungueltige Anfrage." }, 400);
   }
 
-  const supabase = createClient(supabaseUrl, serviceKey, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
+  // Verify the public app key in code and obtain an admin-scoped client.
+  // The publishable key is public; database access is still restricted by RLS/GRANTs.
+  const { data: context, error: authError } = await createSupabaseContext(req, { auth: "publishable" });
+  if (authError || !context) {
+    return json({ error: "Ungueltiger API-Schluessel." }, authError?.status ?? 401);
+  }
+  const supabase = context.supabaseAdmin;
 
   if (body.action === "verify") {
     const code = clean(body.code, 100);
@@ -81,7 +77,7 @@ Deno.serve(async (req) => {
     if (!clientIp) {
       return json({ error: "Die Anfrage konnte nicht sicher zugeordnet werden. Bitte versuche es spaeter erneut." }, 503);
     }
-    const rateLimitSalt = Deno.env.get("RATE_LIMIT_SALT") ?? serviceKey;
+    const rateLimitSalt = Deno.env.get("RATE_LIMIT_SALT") ?? "invite-rate-limit-v1";
     const ipHash = await sha256(clientIp + ":" + rateLimitSalt);
     const { data: allowed, error: rateError } = await supabase.rpc("consume_invite_attempt", { p_ip_hash: ipHash });
     if (rateError || allowed !== true) {
@@ -89,6 +85,10 @@ Deno.serve(async (req) => {
     }
 
     const suppliedHash = await sha256(code);
+    const inviteCodeHash = (Deno.env.get("INVITE_CODE_SHA256") ?? "").toLowerCase();
+    if (!/^[a-f0-9]{64}$/.test(inviteCodeHash)) {
+      return json({ error: "Der Einladungsdienst ist noch nicht eingerichtet." }, 503);
+    }
     if (!safeEqual(suppliedHash, inviteCodeHash)) {
       return json({ error: "Der Code stimmt leider nicht. Frag ein Mitglied nach dem aktuellen Einladungscode." }, 403);
     }
