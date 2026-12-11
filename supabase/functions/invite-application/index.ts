@@ -39,49 +39,6 @@ function getClientIp(req: Request): string | null {
   return null;
 }
 
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (char) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-  })[char] ?? char);
-}
-
-async function sendMemberCard(member: {
-  fullName: string; alias: string; email: string; memberNumber: string; approvedAt: string;
-}): Promise<boolean> {
-  const scriptUrl = Deno.env.get("APPS_SCRIPT_URL");
-  const scriptSecret = Deno.env.get("APPS_SCRIPT_SECRET");
-  let validScriptUrl = false;
-  try {
-    const parsed = new URL(scriptUrl || "");
-    validScriptUrl = parsed.protocol === "https:" && parsed.hostname === "script.google.com" &&
-      /^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(parsed.pathname);
-  } catch { /* invalid URL */ }
-  if (!scriptUrl || !scriptSecret || !validScriptUrl) {
-    console.error("Member approved; Google Apps Script card delivery is not configured.");
-    return false;
-  }
-  try {
-    const response = await fetch(scriptUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "sendMemberCard", secret: scriptSecret, ...member }),
-      redirect: "follow",
-      signal: AbortSignal.timeout(12000),
-    });
-    const responseText = await response.text();
-    let result: { success?: boolean } = {};
-    try { result = JSON.parse(responseText); } catch { /* non-JSON response */ }
-    if (!response.ok || result.success !== true) {
-      console.error("Google Apps Script rejected member card:", response.status, responseText.slice(0, 300));
-      return false;
-    }
-    return true;
-  } catch (error) {
-    console.error("Member card delivery failed:", error instanceof Error ? error.message : "unknown error");
-    return false;
-  }
-}
-
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     if (req.headers.get("origin") !== SITE_ORIGIN) return new Response("Forbidden", { status: 403 });
@@ -135,7 +92,7 @@ Deno.serve(async (req) => {
     return json({ token, expiresAt });
   }
 
-  if (body.action === "approve") {
+  if (body.action === "prepareApproval") {
     const approvalToken = clean(body.approvalToken, 128);
     if (!/^[a-f0-9]{64}$/.test(approvalToken)) return json({ error: "Ungültiger Freigabelink." }, 400);
     const tokenHash = await sha256(approvalToken);
@@ -147,25 +104,31 @@ Deno.serve(async (req) => {
       return json({ error: "Die Bewerbung konnte nicht geprüft werden." }, 500);
     }
     if (!member || member.success !== true) return json({ error: member?.error || "Der Freigabelink ist ungültig oder wurde bereits verwendet." }, 403);
-
-    const emailSent = await sendMemberCard({
-      fullName: member.fullName,
-      alias: member.alias || "",
-      email: member.email,
-      memberNumber: member.memberNumber,
-      approvedAt: member.approvedAt,
+    return json({
+      success: true,
+      member: {
+        fullName: clean(member.fullName, 120),
+        alias: clean(member.alias, 80),
+        email: clean(member.email, 254),
+        memberNumber: clean(member.memberNumber, 40),
+        approvedAt: typeof member.approvedAt === "string" ? member.approvedAt : new Date().toISOString(),
+      },
     });
-    if (!emailSent) return json({ error: "Der Ausweis konnte nicht versendet werden. Die Bewerbung bleibt offen. Bitte prüfe die Mailkonfiguration und versuche es erneut." }, 502);
+  }
 
+  if (body.action === "finalizeApproval") {
+    const approvalToken = clean(body.approvalToken, 128);
+    if (!/^[a-f0-9]{64}$/.test(approvalToken)) return json({ error: "Ungültiger Freigabelink." }, 400);
+    const tokenHash = await sha256(approvalToken);
     const { data: approved, error: approvalError } = await supabase.rpc("approve_gang_application", {
       p_token_hash: tokenHash,
     });
     if (approvalError) {
       console.error("Application approval finalization failed:", approvalError.message);
-      return json({ error: "Die Ausweis-E-Mail wurde versendet, aber die Freigabe konnte nicht abschließend gespeichert werden. Bitte prüfe den Mitgliederstatus." }, 500);
+      return json({ error: "Die Freigabe konnte nicht gespeichert werden." }, 500);
     }
     if (!approved || approved.success !== true) return json({ error: approved?.error || "Die Freigabe konnte nicht abgeschlossen werden." }, 409);
-    return json({ success: true, emailSent: true, memberNumber: approved.memberNumber });
+    return json({ success: true, memberNumber: approved.memberNumber });
   }
 
   if (body.action === "submit") {
