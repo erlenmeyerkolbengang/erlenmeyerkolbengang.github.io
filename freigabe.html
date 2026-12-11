@@ -45,7 +45,7 @@ let approvalToken=params.get('token')||'';
 const button=document.getElementById('prepareButton');
 const status=document.getElementById('status');
 let approvedMember=null;
-let cardEmailSent=false;
+let formSubmitReturned=params.get('formsubmit')==='success';
 
 async function api(payload){
   const response=await fetch(API,{
@@ -116,42 +116,56 @@ async function sendCard(member){
   const alias=cleanText(member.alias)||'—';
   const number=cleanText(member.memberNumber);
   const pdfBlob=await createMemberCardPdf(member);
-  const form=new FormData();
-  form.append('name',name);
-  form.append('email',email);
-  form.append('_cc',email);
-  form.append('_replyto',email);
-  form.append('_subject','Dein digitaler Mitgliedsausweis – Erlenmeyerkolben Gang');
-  form.append('_template','table');
-  form.append('_url',location.href);
-  form.append('message','Dein Mitgliedsantrag wurde angenommen. Deinen persönlichen Mitgliedsausweis findest du als PDF im Anhang. Mitgliedsnummer: '+number);
-  form.append('attachment',pdfBlob,'Erlenmeyerkolben-Gang-Mitgliedsausweis-'+number+'.pdf');
-  const controller=new AbortController();
-  const timeout=setTimeout(()=>controller.abort(),60000);
-  let response;
-  try{
-    response=await fetch(FORM_ENDPOINT,{
-      method:'POST',
-      headers:{'Accept':'application/json'},
-      body:form,
-      cache:'no-store',
-      signal:controller.signal
-    });
-  }catch(error){
-    if(error.name==='AbortError')throw new Error('FormSubmit hat innerhalb von 60 Sekunden nicht geantwortet. Es wurde keine Freigabe abgeschlossen. Bitte versuche es erneut.');
-    throw new Error('FormSubmit konnte nicht erreicht werden. Prüfe deine Internetverbindung und versuche es erneut.');
-  }finally{clearTimeout(timeout);}
-  const result=await response.json().catch(()=>({}));
-  if(!response.ok||!(result.success===true||result.success==='true')){
-    throw new Error(result.message||'FormSubmit hat den PDF-Versand abgelehnt. Bitte versuche es erneut.');
+  if(!(pdfBlob instanceof Blob)||pdfBlob.size===0)throw new Error('Der PDF-Mitgliedsausweis wurde nicht korrekt erstellt.');
+  if(pdfBlob.size>9*1024*1024)throw new Error('Der PDF-Mitgliedsausweis ist für den FormSubmit-Versand zu groß.');
+  if(typeof DataTransfer==='undefined'||typeof File==='undefined')throw new Error('Dein Browser unterstützt den sicheren PDF-Dateiupload nicht. Bitte verwende einen aktuellen Browser.');
+  const file=new File([pdfBlob],'Erlenmeyerkolben-Gang-Mitgliedsausweis-'+number+'.pdf',{type:'application/pdf'});
+  const transfer=new DataTransfer();
+  transfer.items.add(file);
+  const form=document.createElement('form');
+  form.method='POST';
+  form.action='https://formsubmit.co/kiel_malte@gmx.de';
+  form.enctype='multipart/form-data';
+  form.acceptCharset='UTF-8';
+  form.style.display='none';
+  const fields={
+    name,
+    email,
+    _cc:email,
+    _replyto:email,
+    _subject:'Dein digitaler Mitgliedsausweis – Erlenmeyerkolben Gang',
+    _template:'table',
+    _url:location.href,
+    _next:(()=>{
+      const next=new URL(location.pathname,location.origin);
+      next.searchParams.set('token',approvalToken);
+      next.searchParams.set('formsubmit','success');
+      return next.toString();
+    })(),
+    message:'Dein Mitgliedsantrag wurde angenommen. Deinen persönlichen Mitgliedsausweis findest du als PDF im Anhang. Mitgliedsnummer: '+number
+  };
+  for(const [key,value] of Object.entries(fields)){
+    const input=document.createElement('input');
+    input.type='hidden';
+    input.name=key;
+    input.value=value;
+    form.appendChild(input);
   }
-  return result;
+  const attachment=document.createElement('input');
+  attachment.type='file';
+  attachment.name='attachment';
+  attachment.accept='application/pdf';
+  attachment.files=transfer.files;
+  form.appendChild(attachment);
+  document.body.appendChild(form);
+  status.textContent='Der PDF-Ausweis wird jetzt als echter Dateianhang über FormSubmit übertragen. Nach erfolgreicher Annahme kehrst du automatisch hierher zurück.';
+  form.submit();
 }
 async function completeApproval(){
   status.textContent='E-Mail wurde angenommen. Die Mitgliedschaft wird jetzt gespeichert …';
   const result=await api({action:'finalizeApproval',approvalToken});
   approvalToken='';
-  history.replaceState(null,'',location.pathname);
+  history.replaceState(null,'',location.pathname);\n  formSubmitReturned=false;
   button.hidden=true;
   status.textContent='Mitgliedschaft freigegeben. Der PDF-Mitgliedsausweis wurde an das Kolbengremium gesendet; der Bewerber erhielt eine Kopie. Mitgliedsnummer: '+result.memberNumber;
 }
@@ -164,6 +178,11 @@ button.addEventListener('click',async()=>{
   }
   button.disabled=true;
   try{
+    if(formSubmitReturned){
+      button.textContent='Mitgliedschaft wird gespeichert …';
+      await completeApproval();
+      return;
+    }
     if(!approvedMember){
       button.textContent='Bewerbung wird geprüft …';
       status.textContent='Die Bewerbungsdaten werden sicher abgerufen …';
@@ -171,23 +190,27 @@ button.addEventListener('click',async()=>{
       approvedMember=result.member;
       if(!approvedMember||!approvedMember.email||!approvedMember.memberNumber)throw new Error('Die Mitgliedsdaten sind unvollständig.');
     }
-    if(!cardEmailSent){
-      button.textContent='Mitgliedsausweis wird gesendet …';
-      status.textContent='Der PDF-Mitgliedsausweis wird über FormSubmit an das Kolbengremium gesendet; der Bewerber erhält eine Kopie. Der Versand kann bis zu 60 Sekunden benötigen …';
-      await sendCard(approvedMember);
-      cardEmailSent=true;
-    }
-    button.textContent='Mitgliedschaft wird gespeichert …';
-    await completeApproval();
+    button.textContent='Mitgliedsausweis wird gesendet …';
+    await sendCard(approvedMember);
+    return;
   }catch(error){
     status.textContent=(error.message||'Der Vorgang ist fehlgeschlagen.')+' Du kannst es über denselben Button erneut versuchen.';
-    button.textContent=cardEmailSent?'Freigabe erneut speichern':'Ausweis erneut senden';
+    button.textContent=formSubmitReturned?'Freigabe erneut abschließen':'Ausweis erneut senden';
     button.disabled=false;
   }
 });
 if(!/^[a-f0-9]{64}$/.test(approvalToken)){
   button.disabled=true;
   status.textContent='Der Freigabelink fehlt oder ist ungültig.';
+}else if(formSubmitReturned){
+  button.disabled=true;
+  button.textContent='Mitgliedschaft wird gespeichert …';
+  status.textContent='FormSubmit hat den Dateiversand bestätigt. Die Mitgliedschaft wird jetzt gespeichert …';
+  completeApproval().catch(error=>{
+    status.textContent=(error.message||'Die Mitgliedschaft konnte nicht gespeichert werden.')+' Du kannst den Vorgang erneut abschließen.';
+    button.textContent='Freigabe erneut abschließen';
+    button.disabled=false;
+  });
 }else{
   status.textContent='Der Freigabelink ist bereit. Mit dem Button kannst du die Bewerbung freigeben und den Mitgliedsausweis versenden.';
 }
