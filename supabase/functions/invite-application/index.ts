@@ -73,11 +73,17 @@ Deno.serve(async (req) => {
     const code = clean(body.code, 100);
     if (!code) return json({ error: "Bitte gib einen Einladungscode ein." }, 400);
 
+    const inviteCodeHash = (Deno.env.get("INVITE_CODE_SHA256") ?? "").toLowerCase();
+    if (!/^[a-f0-9]{64}$/.test(inviteCodeHash)) {
+      return json({ error: "Der Einladungsdienst ist noch nicht eingerichtet." }, 503);
+    }
+
     const clientIp = getClientIp(req);
     if (!clientIp) {
       return json({ error: "Die Anfrage konnte nicht sicher zugeordnet werden. Bitte versuche es spaeter erneut." }, 503);
     }
-    const rateLimitSalt = Deno.env.get("RATE_LIMIT_SALT") ?? "invite-rate-limit-v1";
+    // A dedicated salt is optional; the private invite hash is the fallback salt.
+    const rateLimitSalt = Deno.env.get("RATE_LIMIT_SALT") ?? inviteCodeHash;
     const ipHash = await sha256(clientIp + ":" + rateLimitSalt);
     const { data: allowed, error: rateError } = await supabase.rpc("consume_invite_attempt", { p_ip_hash: ipHash });
     if (rateError || allowed !== true) {
@@ -85,10 +91,6 @@ Deno.serve(async (req) => {
     }
 
     const suppliedHash = await sha256(code);
-    const inviteCodeHash = (Deno.env.get("INVITE_CODE_SHA256") ?? "").toLowerCase();
-    if (!/^[a-f0-9]{64}$/.test(inviteCodeHash)) {
-      return json({ error: "Der Einladungsdienst ist noch nicht eingerichtet." }, 503);
-    }
     if (!safeEqual(suppliedHash, inviteCodeHash)) {
       return json({ error: "Der Code stimmt leider nicht. Frag ein Mitglied nach dem aktuellen Einladungscode." }, 403);
     }
