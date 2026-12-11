@@ -164,7 +164,8 @@ async function completeApproval(){
   status.textContent='E-Mail wurde angenommen. Die Mitgliedschaft wird jetzt gespeichert …';
   const result=await api({action:'finalizeApproval',approvalToken});
   approvalToken='';
-  history.replaceState(null,'',location.pathname);\n  formSubmitReturned=false;
+  history.replaceState(null,'',location.pathname);
+  formSubmitReturned=false;
   button.hidden=true;
   status.textContent='Mitgliedschaft freigegeben. Der PDF-Mitgliedsausweis wurde an das Kolbengremium gesendet; der Bewerber erhielt eine Kopie. Mitgliedsnummer: '+result.memberNumber;
 }
