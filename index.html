@@ -155,7 +155,7 @@ button:disabled,input:disabled,textarea:disabled{cursor:not-allowed;opacity:.55}
 <div class="form-bottom"><button class="button form-button" type="submit" id="unlockRegistration">Freischalten</button></div>
 <p class="invite-hint" id="inviteHint">Die Registrierung ist nur für eingeladene Freunde der Erlenmeyerkolben Gang möglich. Frag ein Mitglied nach dem aktuellen Code.</p>
 <p class="invite-feedback" id="inviteFeedback" role="status" aria-live="polite"></p>
-</form><form id="applicationForm" class="form-fields application-form" hidden method="post"><div class="field"><label for="fullName">Vollständiger Name *</label><input id="fullName" name="fullName" required maxlength="120" autocomplete="name" placeholder="Dein Name"></div><div class="field"><label for="alias">Gang-Alias</label><input id="alias" name="alias" maxlength="80" placeholder="Optional"></div><div class="field"><label for="email">E-Mail-Adresse *</label><input id="email" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="name@beispiel.de"></div><div class="field"><label for="reason">Warum möchtest du beitreten? *</label><textarea id="reason" name="reason" required minlength="10" maxlength="3000" placeholder="Deine Begründung …"></textarea></div><div class="field"><label for="favorite">Lieblings-Erlenmeyerkolben</label><input id="favorite" name="favorite" maxlength="200" placeholder="Optional"></div><div class="field"><label class="consent"><input type="checkbox" id="applicationConsent" required><span>Ich bin damit einverstanden, dass meine Bewerbungsangaben zur Bearbeitung in Supabase gespeichert und dem Hohen Kolbengremium per Google Apps Script übermittelt werden. Bitte keine sensiblen Daten eintragen.</span></label></div><div class="form-bottom"><button class="button form-button" type="submit" id="submitButton">Beitritt beantragen</button></div><div class="form-status" id="formStatus" role="status" aria-live="polite"></div></form></div></div></section>
+</form><form id="applicationForm" class="form-fields application-form" hidden method="post"><div class="field"><label for="fullName">Vollständiger Name *</label><input id="fullName" name="fullName" required maxlength="120" autocomplete="name" placeholder="Dein Name"></div><div class="field"><label for="alias">Gang-Alias</label><input id="alias" name="alias" maxlength="80" placeholder="Optional"></div><div class="field"><label for="email">E-Mail-Adresse *</label><input id="email" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="name@beispiel.de"></div><div class="field"><label for="reason">Warum möchtest du beitreten? *</label><textarea id="reason" name="reason" required minlength="10" maxlength="3000" placeholder="Deine Begründung …"></textarea></div><div class="field"><label for="favorite">Lieblings-Erlenmeyerkolben</label><input id="favorite" name="favorite" maxlength="200" placeholder="Optional"></div><div class="field"><label class="consent"><input type="checkbox" id="applicationConsent" required><span>Ich bin damit einverstanden, dass meine Bewerbungsangaben zur Bearbeitung in Supabase gespeichert und per FormSubmit an das Hohe Kolbengremium übermittelt werden. Bitte keine sensiblen Daten eintragen.</span></label></div><div class="form-bottom"><button class="button form-button" type="submit" id="submitButton">Beitritt beantragen</button></div><div class="form-status" id="formStatus" role="status" aria-live="polite"></div></form></div></div></section>
 
 
 <section class="section" id="constitution"><div class="wrap"><div class="section-head reveal"><div><div class="eyebrow">Das offizielle Dokument</div><h2>Die Kolben-<br>Verfassung.</h2></div><p>Sieben Regeln. Eine Form. Unverhandelbare Prinzipien der Gang.</p></div><div class="constitution reveal"><div class="rule-item"><span class="number">§ 01</span><p>Ein Erlenmeyerkolben ist niemals einfach nur ein Erlenmeyerkolben.</p></div><div class="rule-item"><span class="number">§ 02</span><p>Die Gang steht zusammen – auch wenn das Experiment scheitert.</p></div><div class="rule-item"><span class="number">§ 03</span><p>Wissenschaftliche Diskussionen sind erwünscht.</p></div><div class="rule-item"><span class="number">§ 04</span><p>Respektlosigkeit gegenüber dem Kolben wird nicht toleriert.</p></div><div class="rule-item"><span class="number">§ 05</span><p>Der Kolben des Monats genießt besondere Anerkennung.</p></div><div class="rule-item"><span class="number">§ 06</span><p>Der Erlenmeyerkolben-Tag ist ein besonderer Tag.</p></div><div class="rule-item"><span class="number">§ 07</span><p>Der gemeinsame Moment nach dem Abschluss ist heilig – wir stoßen stilecht aus Erlenmeyerkolben an, sofern sie ausdrücklich lebensmittelecht, sauber und ausschließlich für Getränke vorgesehen sind.</p></div></div></div></section>
@@ -264,10 +264,24 @@ inviteCode.addEventListener('input',()=>{
   inviteCode.removeAttribute('aria-invalid');
   inviteFeedback.textContent='';
 });
+let pendingFormSubmit = null;
+async function sendFormSubmit(payload){
+  const response=await fetch('https://formsubmit.co/ajax/kiel_malte@gmx.de',{
+    method:'POST',
+    headers:{'Content-Type':'application/json','Accept':'application/json'},
+    body:JSON.stringify(payload),
+    cache:'no-store'
+  });
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok || !(result.success===true || result.success==='true')){
+    throw new Error(result.message||'FormSubmit konnte die E-Mail nicht bestätigen. Prüfe, ob die FormSubmit-Adresse bereits aktiviert wurde.');
+  }
+  return result;
+}
 applicationForm.addEventListener('submit',async event=>{
   event.preventDefault();
   if(!applicationForm.reportValidity())return;
-  if(!inviteSessionToken){
+  if(!pendingFormSubmit && !inviteSessionToken){
     status.textContent='Deine Freischaltung fehlt. Bitte gib den Einladungscode erneut ein.';
     applicationForm.hidden=true;
     inviteGate.hidden=false;
@@ -275,44 +289,58 @@ applicationForm.addEventListener('submit',async event=>{
     return;
   }
   submit.disabled=true;
-  submit.textContent='Wird übermittelt …';
+  submit.textContent=pendingFormSubmit?'E-Mail wird erneut gesendet …':'Bewerbung wird übermittelt …';
   status.textContent='';
   const value=id=>document.getElementById(id).value.trim();
   try{
-    const application={
-      fullName:value('fullName'),
-      alias:value('alias'),
-      email:value('email'),
-      reason:value('reason'),
-      favorite:value('favorite')
-    };
-    const result=await inviteRequest({
-      action:'submit',
-      token:inviteSessionToken,
-      ...application
-    });
-    inviteSessionToken=null;
-    if(result.success!==true)throw new Error('Der Antrag konnte nicht eindeutig gespeichert werden.');
-    applicationForm.reset();
-    if(result.emailSent===true){
-      status.textContent='Dein Antrag wurde gespeichert und die E-Mail-Benachrichtigung wurde erfolgreich versendet.';
-      submit.textContent='Erfolgreich übermittelt';
-    }else{
-      status.textContent='Dein Antrag wurde gespeichert. Die E-Mail-Benachrichtigung konnte momentan nicht bestätigt werden. Das Hohe Kolbengremium kann den Antrag trotzdem prüfen.';
-      submit.textContent='Antrag gespeichert';
-    }
-  }catch(error){
-    status.textContent=error.message||'Dein Antrag konnte nicht übermittelt werden.';
-    if(/abgelaufen|bereits verwendet|Freischaltung/i.test(status.textContent)){
+    if(!pendingFormSubmit){
+      const application={
+        fullName:value('fullName'),
+        alias:value('alias'),
+        email:value('email'),
+        reason:value('reason'),
+        favorite:value('favorite')
+      };
+      const stored=await inviteRequest({action:'submit',token:inviteSessionToken,...application});
       inviteSessionToken=null;
-      applicationForm.hidden=true;
-      inviteGate.hidden=false;
-      inviteGate.classList.remove('is-hiding');
-      inviteCode.value='';
-      inviteFeedback.textContent='Bitte gib den Einladungscode erneut ein.';
+      if(stored.success!==true || !stored.approvalToken)throw new Error('Die Bewerbung konnte nicht sicher vorbereitet werden.');
+      const approvalUrl=new URL('freigabe.html',window.location.href);
+      approvalUrl.searchParams.set('token',stored.approvalToken);
+      pendingFormSubmit={
+        name:application.fullName,
+        alias:application.alias||'—',
+        email:application.email,
+        reason:application.reason,
+        favorite:application.favorite||'—',
+        approvalLink:approvalUrl.href,
+        _subject:'Neue Bewerbung – Erlenmeyerkolben Gang',
+        _replyto:application.email,
+        _template:'table'
+      };
     }
+    await sendFormSubmit(pendingFormSubmit);
+    pendingFormSubmit=null;
+    applicationForm.reset();
+    status.textContent='Deine Bewerbung wurde gespeichert und per FormSubmit an das Hohe Kolbengremium übermittelt. Sie ist noch nicht freigegeben.';
+    submit.textContent='Bewerbung übermittelt';
+  }catch(error){
+    status.textContent=error.message||'Die Bewerbung konnte nicht vollständig übermittelt werden.';
+    if(pendingFormSubmit){
+      status.textContent+=' Deine Bewerbung ist bereits gespeichert. Klicke erneut auf „Beitritt beantragen“, um nur die E-Mail erneut zu senden.';
+      submit.textContent='E-Mail erneut senden';
+    }else{
+      submit.textContent='Erneut versuchen';
+      if(/abgelaufen|bereits verwendet|Freischaltung/i.test(status.textContent)){
+        inviteSessionToken=null;
+        applicationForm.hidden=true;
+        inviteGate.hidden=false;
+        inviteGate.classList.remove('is-hiding');
+        inviteCode.value='';
+        inviteFeedback.textContent='Bitte gib den Einladungscode erneut ein.';
+      }
+    }
+  }finally{
     submit.disabled=false;
-    submit.innerHTML='Beitritt beantragen';
   }
 });
 </script>
